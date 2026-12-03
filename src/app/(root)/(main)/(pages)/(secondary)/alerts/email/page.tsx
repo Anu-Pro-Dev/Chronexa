@@ -15,10 +15,36 @@ import { useFetchAllEntity } from "@/src/hooks/useFetchAllEntity";
 import { useAuthGuard } from "@/src/hooks/useAuthGuard";
 import { useDebounce } from "@/src/hooks/useDebounce";
 import { format } from "date-fns";
+import { useRouter } from "next/navigation";
+import { usePrivileges } from "@/src/providers/PrivilegeProvider";
 
 export default function Page() {
   const { modules, language, translations } = useLanguage();
   const { isAuthenticated, isChecking, employeeId, userInfo } = useAuthGuard();
+  const router = useRouter();
+  const { privilegeMap, isLoading: isPrivilegeLoading } = usePrivileges();
+
+  const alertsKey = Object.keys(privilegeMap || {}).find(
+    (key) => key.toLowerCase() === "alerts"
+  );
+  const alertsModule = alertsKey ? privilegeMap[alertsKey] : null;
+  const emailSub = alertsModule?.subModules?.find(
+    (s: any) =>
+      s.path?.toLowerCase() === "email" ||
+      s.sub_module_name?.toLowerCase() === "email"
+  );
+  const canViewAlerts = Boolean(
+    alertsModule?.hasView &&
+      (emailSub
+        ? emailSub.hasView
+        : alertsModule?.subModules?.some((s: any) => s.hasView))
+  );
+
+  useEffect(() => {
+    if (!isPrivilegeLoading && !canViewAlerts) {
+      router.replace("/no-access");
+    }
+  }, [isPrivilegeLoading, canViewAlerts, router]);
   const [columns, setColumns] = useState<{ field: string; headerName: string }[]>([]);
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [sortField, setSortField] = useState<string>("");

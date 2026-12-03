@@ -225,6 +225,22 @@ export default function GroupApplyPunch({
       prev.includes(empId) ? prev.filter((id) => id !== empId) : [...prev, empId]
     );
 
+  const filteredEmployeesList = getFilteredEmployees();
+  const filteredEmployeeIds = filteredEmployeesList
+    .map((item: any) => item?.employee_id?.toString())
+    .filter(Boolean);
+  const areAllEmployeesSelected =
+    filteredEmployeeIds.length > 0 &&
+    filteredEmployeeIds.every((id: string) => selectedEmployees.includes(id));
+
+  const handleSelectAllEmployees = () => {
+    if (areAllEmployeesSelected) {
+      setSelectedEmployees((prev) => prev.filter((id) => !filteredEmployeeIds.includes(id)));
+    } else {
+      setSelectedEmployees((prev) => Array.from(new Set([...prev, ...filteredEmployeeIds])));
+    }
+  };
+
   const getEmployeeTypePlaceholder = () => {
     if (selectedEmployeeTypes.length === 0) return t.placeholder_employee_type || "Choose type";
     return `${selectedEmployeeTypes.length} ${t.type || "type"}${selectedEmployeeTypes.length > 1 ? "s" : ""} ${t.selected || "selected"}`;
@@ -742,7 +758,16 @@ export default function GroupApplyPunch({
                               : t.no_employees || "No employees available"}
                         </div>
                       )}
-                      {getFilteredEmployees().map((item: any) => {
+                      {filteredEmployeesList.length > 0 && (
+                        <div
+                          className="relative flex cursor-pointer select-none items-center rounded-sm px-2 py-1.5 text-sm font-medium outline-none hover:bg-accent hover:text-accent-foreground border-b border-border/50 mb-1"
+                          onClick={(e) => { e.preventDefault(); e.stopPropagation(); handleSelectAllEmployees(); }}
+                        >
+                          <Checkbox checked={areAllEmployeesSelected} className="mr-2" />
+                          <span>{t.select_all || "Select All"}</span>
+                        </div>
+                      )}
+                      {filteredEmployeesList.map((item: any) => {
                         const empId = item?.employee_id?.toString();
                         const isChecked = selectedEmployees.includes(empId);
                         return (
