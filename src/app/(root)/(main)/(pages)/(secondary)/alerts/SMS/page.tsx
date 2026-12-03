@@ -1,7 +1,5 @@
 "use client";
-import React, { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
-import { usePrivileges } from "@/src/providers/PrivilegeProvider";
+import React, { useState } from "react";
 import PowerHeader from "@/src/components/custom/power-comps/power-header";
 import PowerTable from "@/src/components/custom/power-comps/power-table";
 import { useLanguage } from "@/src/providers/LanguageProvider";
@@ -14,30 +12,6 @@ import { Button } from "@/src/components/ui/button";
 
 export default function Page() {
   const { modules } = useLanguage();
-  const router = useRouter();
-  const { privilegeMap, isLoading: isPrivilegeLoading } = usePrivileges();
-
-  const alertsKey = Object.keys(privilegeMap || {}).find(
-    (key) => key.toLowerCase() === "alerts"
-  );
-  const alertsModule = alertsKey ? privilegeMap[alertsKey] : null;
-  const smsSub = alertsModule?.subModules?.find(
-    (s: any) =>
-      s.path?.toLowerCase() === "sms" ||
-      s.sub_module_name?.toLowerCase() === "sms"
-  );
-  const canViewAlerts = Boolean(
-    alertsModule?.hasView &&
-      (smsSub
-        ? smsSub.hasView
-        : alertsModule?.subModules?.some((s: any) => s.hasView))
-  );
-
-  useEffect(() => {
-    if (!isPrivilegeLoading && !canViewAlerts) {
-      router.replace("/no-access");
-    }
-  }, [isPrivilegeLoading, canViewAlerts, router]);
 
   const [Columns, setColumns] = useState([
     { field: "mobile_number", headerName: "Mobile Number" },
