@@ -1,5 +1,6 @@
 "use client";
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState, useRef, useCallback } from "react";
+import { debounce } from "lodash";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -11,6 +12,8 @@ import Required from "@/src/components/ui/required";
 import { Popover, PopoverContent, PopoverTrigger } from "@/src/components/ui/popover";
 import { CalendarIcon } from "@/src/icons/icons";
 import { Calendar } from "@/src/components/ui/calendar";
+import { Select, SelectContent, SelectTrigger, SelectValue } from "@/src/components/ui/select";
+import { Checkbox } from "@/src/components/ui/checkbox";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem } from "@/src/components/ui/command";
 import { Check, ChevronDown } from "lucide-react";
 import { format } from "date-fns";
@@ -27,14 +30,8 @@ const formSchema = z.object({
   from_date: z.date({ required_error: "from_date_required" }),
   to_date: z.date({ required_error: "to_date_required" }),
   
-  employee_id: z.coerce
-    .number({ 
-      required_error: "employee_required",
-      invalid_type_error: "employee_required" 
-    })
-    .refine((val) => val > 0, { 
-      message: "employee_required" 
-    }),
+  employee_id: z.coerce.number().optional(),
+  employee_ids: z.array(z.coerce.number()).optional(),
   
   schedule_id: z.coerce
     .number({ 
@@ -67,6 +64,21 @@ const formSchema = z.object({
       { message: "attachment_invalid" }
     )
     .optional(),
+}).superRefine((data, ctx) => {
+  const hasSingle = typeof data.employee_id === "number" && data.employee_id > 0;
+  const hasMulti = Array.isArray(data.employee_ids) && data.employee_ids.length > 0;
+  if (!hasSingle && !hasMulti) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: "employee_required",
+      path: ["employee_id"],
+    });
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: "employee_required",
+      path: ["employee_ids"],
+    });
+  }
 });
 
 export default function AddEmployeeSchedule({
@@ -111,6 +123,7 @@ export default function AddEmployeeSchedule({
       from_date: undefined,
       to_date: undefined,
       employee_id: 0,
+      employee_ids: [],
       schedule_id: 0,
       sunday_schedule_id: undefined,
       monday_schedule_id: undefined,
@@ -124,6 +137,7 @@ export default function AddEmployeeSchedule({
 
   const scheduleId = form.watch("schedule_id");
   const employeeId = form.watch("employee_id");
+  const selectedEmployeeIds = form.watch("employee_ids") || [];
   const prevEmpIdRef = useRef(employeeId);
 
   const { data: employees } = useFetchAllEntity("employee", {
@@ -159,6 +173,44 @@ export default function AddEmployeeSchedule({
     return (schedules?.data || []).filter((item: any) => 
       item.schedule_id && item.schedule_id.toString().trim() !== ''
     );
+  };
+
+  const debouncedEmployeeSearch = useCallback(debounce((v: string) => setEmployeeSearchTerm(v), 300), []);
+  const filteredEmployeesList = getFilteredEmployees();
+  const filteredEmployeeIds = filteredEmployeesList
+    .map((item: any) => Number(item.employee_id))
+    .filter((id: number) => !isNaN(id) && id > 0);
+  const areAllEmployeesSelected =
+    filteredEmployeeIds.length > 0 &&
+    filteredEmployeeIds.every((id: number) => selectedEmployeeIds.includes(id));
+
+  const handleEmployeeToggle = (empId: number) => {
+    const next = selectedEmployeeIds.includes(empId)
+      ? selectedEmployeeIds.filter((id) => id !== empId)
+      : [...selectedEmployeeIds, empId];
+    form.setValue("employee_ids", next, { shouldValidate: true });
+  };
+
+  const handleSelectAllEmployees = () => {
+    if (areAllEmployeesSelected) {
+      form.setValue(
+        "employee_ids",
+        selectedEmployeeIds.filter((id) => !filteredEmployeeIds.includes(id)),
+        { shouldValidate: true }
+      );
+    } else {
+      form.setValue(
+        "employee_ids",
+        Array.from(new Set([...selectedEmployeeIds, ...filteredEmployeeIds])),
+        { shouldValidate: true }
+      );
+    }
+  };
+
+  const getEmployeePlaceholderText = () => {
+    if (selectedEmployeeIds.length === 0) return t.placeholder_employee || "Choose employee";
+    if (selectedEmployeeIds.length === 1) return getEmployeeName(selectedEmployeeIds[0]);
+    return `${selectedEmployeeIds.length} ${t.employee || "employee"}${selectedEmployeeIds.length > 1 ? "s" : ""} ${t.selected || "selected"}`;
   };
 
   // Fixed function to get employee name from both sources
@@ -249,10 +301,19 @@ export default function AddEmployeeSchedule({
   }, [employeeId, form]);
   
   const addMutation = useMutation({
-    mutationFn: addEmpScheduleRequest,
-    onSuccess: (data) => {
-      showToast("success", "addempschedule_success");     
-      onSave(null, data.data);
+    mutationFn: async ({ employeeIds, payload }: { employeeIds: number[]; payload: any }) => {
+      return Promise.all(
+        employeeIds.map((empId) =>
+          addEmpScheduleRequest({
+            ...payload,
+            employee_id: empId,
+          })
+        )
+      );
+    },
+    onSuccess: (results) => {
+      showToast("success", "addempschedule_success");
+      onSave(null, results?.[0]?.data);
       queryClient.invalidateQueries({ queryKey: ["employeeSchedule"] });
       router.push("/scheduling/weekly-schedule/employee-schedule");
     },
@@ -260,7 +321,7 @@ export default function AddEmployeeSchedule({
       if (error?.response?.status === 409) {
         showToast("error", "findduplicate_error");
       } else {
-        showToast("error", "formsubmission_error"); 
+        showToast("error", "formsubmission_error");
       }
     },
   });
@@ -331,7 +392,16 @@ export default function AddEmployeeSchedule({
           ...payload,
         });
       } else {
-        addMutation.mutate(payload);
+        const targetEmployeeIds =
+          values.employee_ids && values.employee_ids.length > 0
+            ? values.employee_ids
+            : values.employee_id && values.employee_id > 0
+              ? [values.employee_id]
+              : [];
+        await addMutation.mutateAsync({
+          employeeIds: targetEmployeeIds,
+          payload,
+        });
       }
     } finally {
       setIsSubmitting(false);
@@ -444,6 +514,7 @@ export default function AddEmployeeSchedule({
                 </FormItem>
               )}
             />
+            {isEditMode ? (
             <FormField
               control={form.control}
               name="employee_id"
@@ -521,6 +592,82 @@ export default function AddEmployeeSchedule({
                 </FormItem>
               )}
             />
+            ) : (
+            <FormField
+              control={form.control}
+              name="employee_ids"
+              render={() => (
+                <FormItem className="flex flex-col">
+                  <FormLabel className="flex gap-1">
+                    {t.employee || "Employee"} <Required />
+                  </FormLabel>
+                  <Select>
+                    <FormControl>
+                      <SelectTrigger className="w-full max-w-[350px] 3xl:max-w-[450px]">
+                        <SelectValue placeholder={getEmployeePlaceholderText()} />
+                      </SelectTrigger>
+                    </FormControl>
+                    <SelectContent
+                      showSearch={true}
+                      searchPlaceholder={t.search_employees || "Search employees..."}
+                      onSearchChange={debouncedEmployeeSearch}
+                      className="mt-5 w-full max-w-[350px] 3xl:max-w-[450px]"
+                    >
+                      {isSearchingEmployees && employeeSearchTerm.length > 0 && (
+                        <div className="p-3 text-sm text-text-secondary">
+                          {t.searching || "Searching..."}
+                        </div>
+                      )}
+                      {filteredEmployeesList.length === 0 && !isSearchingEmployees && (
+                        <div className="p-3 text-sm text-text-secondary">
+                          {t.no_employee_found || "No employee found"}
+                        </div>
+                      )}
+                      {filteredEmployeesList.length > 0 && (
+                        <div
+                          className="relative flex cursor-pointer select-none items-center rounded-sm px-2 py-1.5 text-sm font-medium outline-none hover:bg-accent hover:text-accent-foreground border-b border-border/50 mb-1"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            handleSelectAllEmployees();
+                          }}
+                        >
+                          <Checkbox checked={areAllEmployeesSelected} className="mr-2" />
+                          <span>{t.select_all || "Select All"}</span>
+                        </div>
+                      )}
+                      {filteredEmployeesList.map((item: any) => {
+                        const empId = Number(item.employee_id);
+                        const isChecked = selectedEmployeeIds.includes(empId);
+                        const name =
+                          language === "ar"
+                            ? item.firstname_arb || item.employee_arb || item.employee_name
+                            : item.firstname_eng || item.employee_eng || item.employee_name;
+                        return (
+                          <div
+                            key={empId}
+                            className="relative flex cursor-pointer select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none hover:bg-accent hover:text-accent-foreground"
+                            onClick={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              handleEmployeeToggle(empId);
+                            }}
+                          >
+                            <Checkbox checked={isChecked} className="mr-2" />
+                            <span>{name}{item.emp_no ? ` (${item.emp_no})` : ""}</span>
+                          </div>
+                        );
+                      })}
+                    </SelectContent>
+                  </Select>
+                  <TranslatedError
+                    fieldError={form.formState.errors.employee_ids as any}
+                    translations={errT}
+                  />
+                </FormItem>
+              )}
+            />
+            )}
             {!isEditMode && (
               <FormField
                 control={form.control}
