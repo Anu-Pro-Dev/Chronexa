@@ -65,11 +65,19 @@ export default function LeaveAnalyticsCard() {
 
   const fetchTeamLeaveAnalytics = useDashboardStore((s) => s.fetchTeamLeaveAnalyticsForYear);
   const teamLeaveAnalyticsCache = useDashboardStore((s) => s.teamLeaveAnalyticsCache);
+  const selectedTeamEmployee = useDashboardStore((s) => s.selectedTeamEmployee);
 
   const currentYear = new Date().getFullYear();
   const [selectedYear, setSelectedYear] = useState(currentYear);
 
-  const leaveAnalytics: LeaveAnalytic[] = teamLeaveAnalyticsCache[selectedYear] || [];
+  const leaveAnalytics: LeaveAnalytic[] = useMemo(() => {
+    const raw: LeaveAnalytic[] =
+      teamLeaveAnalyticsCache[String(selectedYear)] ||
+      teamLeaveAnalyticsCache[`${selectedYear}_emp-${selectedTeamEmployee?.employee_id}`] ||
+      [];
+    if (!selectedTeamEmployee) return raw;
+    return raw.filter((item) => Number(item.employeeid) === Number(selectedTeamEmployee.employee_id));
+  }, [teamLeaveAnalyticsCache, selectedYear, selectedTeamEmployee]);
 
   const employees = useMemo(() => {
     return [...new Set(leaveAnalytics.map(e => e.employeeid))];

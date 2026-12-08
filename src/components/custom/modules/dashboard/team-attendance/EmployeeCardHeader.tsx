@@ -46,7 +46,7 @@ export const EmployeeCardHeader = () => {
   const teamExportData = teamAttendanceDetails
     ? [
         { metric: "Workforce", value: teamAttendanceDetails.Workforce ?? 0 },
-        { metric: "Project Managers", value: teamAttendanceDetails.ProjectManagers ?? 0 },
+        { metric: "Managers", value: teamAttendanceDetails.ProjectManagers ?? 0 },
         { metric: "Check-ins", value: teamAttendanceDetails.CheckInCount ?? 0 },
         { metric: "Check-outs", value: teamAttendanceDetails.CheckOutCount ?? 0 },
         { metric: "Approved Leaves", value: teamAttendanceDetails.ApprovedLeaves ?? 0 },

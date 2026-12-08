@@ -6,13 +6,14 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { Input } from "@/src/components/ui/input";
 import { Button } from "@/src/components/ui/button";
+import { Checkbox } from "@/src/components/ui/checkbox";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/src/components/ui/form";
 import Required from "@/src/components/ui/required";
 import { Popover, PopoverContent, PopoverTrigger } from "@/src/components/ui/popover";
 import { CalendarIcon } from "@/src/icons/icons";
 import { Calendar } from "@/src/components/ui/calendar";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem } from "@/src/components/ui/command";
-import { Check, ChevronDown } from "lucide-react";
+import { AlertCircle, Check, CheckCircle2, ChevronDown, X } from "lucide-react";
 import { format } from "date-fns";
 import { useLanguage } from "@/src/providers/LanguageProvider";
 import { useQuery } from "@tanstack/react-query";
@@ -27,14 +28,9 @@ const formSchema = z.object({
   from_date: z.date({ required_error: "from_date_required" }),
   to_date: z.date({ required_error: "to_date_required" }),
   
-  employee_id: z.coerce
-    .number({ 
-      required_error: "employee_required",
-      invalid_type_error: "employee_required" 
-    })
-    .refine((val) => val > 0, { 
-      message: "employee_required" 
-    }),
+  employee_ids: z
+    .array(z.coerce.number().positive())
+    .min(1, { message: "employee_required" }),
   
   schedule_id: z.coerce
     .number({ 
@@ -83,6 +79,11 @@ export default function AddEmployeeSchedule({
   const queryClient = useQueryClient();
   const [employeeSearchTerm, setEmployeeSearchTerm] = useState("");
   const [scheduleSearchTerm, setScheduleSearchTerm] = useState("");
+  const [selectedEmployeeMap, setSelectedEmployeeMap] = useState<Record<number, any>>({});
+  const [assignmentResult, setAssignmentResult] = useState<{
+    succeededCount: number;
+    failures: { employee_id: number; employee_name: string; reason: string }[];
+  } | null>(null);
   const showToast = useShowToast();
   const t = translations?.modules?.scheduling || {};
   const errT = translations?.formErrors || {};
@@ -110,7 +111,7 @@ export default function AddEmployeeSchedule({
     defaultValues: {
       from_date: undefined,
       to_date: undefined,
-      employee_id: 0,
+      employee_ids: [],
       schedule_id: 0,
       sunday_schedule_id: undefined,
       monday_schedule_id: undefined,
@@ -123,8 +124,6 @@ export default function AddEmployeeSchedule({
   });
 
   const scheduleId = form.watch("schedule_id");
-  const employeeId = form.watch("employee_id");
-  const prevEmpIdRef = useRef(employeeId);
 
   const { data: employees } = useFetchAllEntity("employee", {
     searchParams: {
@@ -145,6 +144,21 @@ export default function AddEmployeeSchedule({
     enabled: employeeSearchTerm.length > 0,
   });
 
+  // Cache seen employee objects so multi-select labels persist across searches
+  useEffect(() => {
+    const merged = [...(employees?.data || []), ...(searchedEmployees?.data || [])];
+    if (merged.length === 0) return;
+    setSelectedEmployeeMap((prev) => {
+      const next = { ...prev };
+      merged.forEach((emp: any) => {
+        if (emp?.employee_id) {
+          next[Number(emp.employee_id)] = emp;
+        }
+      });
+      return next;
+    });
+  }, [employees, searchedEmployees]);
+
   const getFilteredEmployees = () => {
     const baseData = employeeSearchTerm.length > 0 
       ? searchedEmployees?.data || []
@@ -161,21 +175,28 @@ export default function AddEmployeeSchedule({
     );
   };
 
-  // Fixed function to get employee name from both sources
+  // Fixed function to get employee name from all loaded/cached sources
   const getEmployeeName = (empId: number) => {
-    // First try to find in the main employees list
-    let emp = employees?.data?.find((o: any) => o.employee_id === empId);
-    
-    // If not found and we have searched employees, check there
+    let emp =
+      selectedEmployeeMap[empId] ||
+      employees?.data?.find((o: any) => Number(o.employee_id) === Number(empId));
+
     if (!emp && searchedEmployees?.data) {
-      emp = searchedEmployees.data.find((o: any) => o.employee_id === empId);
+      emp = searchedEmployees.data.find((o: any) => Number(o.employee_id) === Number(empId));
     }
-    
-    if (!emp) return "";
-    
-    return language === "ar"
-      ? emp.firstname_arb || emp.employee_arb || emp.employee_name
-      : emp.firstname_eng || emp.employee_eng || emp.employee_name;
+
+    if (!emp) {
+      if (selectedRowData && Number(selectedRowData.employee_id) === Number(empId)) {
+        return selectedRowData.employee_name || `Employee #${empId}`;
+      }
+      return `Employee #${empId}`;
+    }
+
+    const name =
+      language === "ar"
+        ? emp.firstname_arb || emp.employee_arb || emp.employee_name
+        : emp.firstname_eng || emp.employee_eng || emp.employee_name;
+    return emp.emp_no ? `${emp.emp_no} - ${name}` : name;
   };
 
   const getScheduleCode = (schedId: number) => {
@@ -188,7 +209,7 @@ export default function AddEmployeeSchedule({
       form.reset({
         from_date: selectedRowData.from_date ? new Date(selectedRowData.from_date) : undefined,
         to_date: selectedRowData.to_date ? new Date(selectedRowData.to_date) : undefined,
-        employee_id: selectedRowData.employee_id,
+        employee_ids: selectedRowData.employee_id ? [Number(selectedRowData.employee_id)] : [],
         schedule_id: selectedRowData.schedule_id,
         monday_schedule_id: selectedRowData.monday_schedule_id,
         tuesday_schedule_id: selectedRowData.tuesday_schedule_id,
@@ -234,37 +255,6 @@ export default function AddEmployeeSchedule({
     }
   }, [scheduleId, form, selectedRowData]);
 
-  useEffect(() => {
-    if (prevEmpIdRef.current !== employeeId && prevEmpIdRef.current !== undefined) {
-      form.resetField("schedule_id");
-      form.resetField("monday_schedule_id");
-      form.resetField("tuesday_schedule_id");
-      form.resetField("wednesday_schedule_id");
-      form.resetField("thursday_schedule_id");
-      form.resetField("friday_schedule_id");
-      form.resetField("saturday_schedule_id");
-      form.resetField("sunday_schedule_id");
-    }
-    prevEmpIdRef.current = employeeId;
-  }, [employeeId, form]);
-  
-  const addMutation = useMutation({
-    mutationFn: addEmpScheduleRequest,
-    onSuccess: (data) => {
-      showToast("success", "addempschedule_success");     
-      onSave(null, data.data);
-      queryClient.invalidateQueries({ queryKey: ["employeeSchedule"] });
-      router.push("/scheduling/weekly-schedule/employee-schedule");
-    },
-    onError: (error: any) => {
-      if (error?.response?.status === 409) {
-        showToast("error", "findduplicate_error");
-      } else {
-        showToast("error", "formsubmission_error"); 
-      }
-    },
-  });
-
   const editMutation = useMutation({
     mutationFn: editEmpScheduleRequest,
     onSuccess: (_data, variables) => {
@@ -286,52 +276,105 @@ export default function AddEmployeeSchedule({
     if (isSubmitting) return;
 
     setIsSubmitting(true);
+    setAssignmentResult(null);
 
     try {
-      const payload: any = {
+      const basePayload: any = {
         from_date: values.from_date
           ? format(values.from_date, "yyyy-MM-dd")
           : undefined,
         to_date: values.to_date
           ? format(values.to_date, "yyyy-MM-dd")
           : undefined,
-        employee_id: values.employee_id,
         schedule_id: values.schedule_id,
       };
 
       if (values.sunday_schedule_id !== null) {
-        payload.sunday_schedule_id = values.sunday_schedule_id;
+        basePayload.sunday_schedule_id = values.sunday_schedule_id;
       }
       if (values.monday_schedule_id !== null) {
-        payload.monday_schedule_id = values.monday_schedule_id;
+        basePayload.monday_schedule_id = values.monday_schedule_id;
       }
       if (values.tuesday_schedule_id !== null) {
-        payload.tuesday_schedule_id = values.tuesday_schedule_id;
+        basePayload.tuesday_schedule_id = values.tuesday_schedule_id;
       }
       if (values.wednesday_schedule_id !== null) {
-        payload.wednesday_schedule_id = values.wednesday_schedule_id;
+        basePayload.wednesday_schedule_id = values.wednesday_schedule_id;
       }
       if (values.thursday_schedule_id !== null) {
-        payload.thursday_schedule_id = values.thursday_schedule_id;
+        basePayload.thursday_schedule_id = values.thursday_schedule_id;
       }
       if (values.friday_schedule_id !== null) {
-        payload.friday_schedule_id = values.friday_schedule_id;
+        basePayload.friday_schedule_id = values.friday_schedule_id;
       }
       if (values.saturday_schedule_id !== null) {
-        payload.saturday_schedule_id = values.saturday_schedule_id;
+        basePayload.saturday_schedule_id = values.saturday_schedule_id;
       }
 
       if (values.attachment) {
-        payload.attachment = values.attachment;
+        basePayload.attachment = values.attachment;
       }
 
       if (selectedRowData) {
         editMutation.mutate({
           employee_schedule_id: selectedRowData.id,
-          ...payload,
+          ...basePayload,
+          employee_id: values.employee_ids[0],
         });
       } else {
-        addMutation.mutate(payload);
+        const results = await Promise.allSettled(
+          values.employee_ids.map((empId) =>
+            addEmpScheduleRequest({ ...basePayload, employee_id: empId })
+          )
+        );
+
+        const succeededIds: number[] = [];
+        const failures: { employee_id: number; employee_name: string; reason: string }[] = [];
+
+        results.forEach((result, idx) => {
+          const empId = values.employee_ids[idx];
+          if (result.status === "fulfilled") {
+            succeededIds.push(empId);
+          } else {
+            const err: any = result.reason;
+            const reason =
+              err?.response?.data?.message ||
+              (err?.response?.status === 409
+                ? "Duplicate or overlapping schedule exists"
+                : err?.message || "Assignment failed");
+            failures.push({
+              employee_id: empId,
+              employee_name: getEmployeeName(empId),
+              reason,
+            });
+          }
+        });
+
+        if (succeededIds.length > 0) {
+          queryClient.invalidateQueries({ queryKey: ["employeeSchedule"] });
+          onSave(null, { count: succeededIds.length });
+        }
+
+        if (failures.length === 0) {
+          showToast("success", "addempschedule_success");
+          router.push("/scheduling/weekly-schedule/employee-schedule");
+        } else {
+          setAssignmentResult({
+            succeededCount: succeededIds.length,
+            failures,
+          });
+          // Retain only the failed employee IDs so admin can resolve/retry them cleanly
+          form.setValue(
+            "employee_ids",
+            failures.map((f) => f.employee_id)
+          );
+          showToast(
+            "error",
+            succeededIds.length > 0
+              ? `Assigned ${succeededIds.length} employee(s), ${failures.length} failed`
+              : `Failed to assign schedule for ${failures.length} employee(s)`
+          );
+        }
       }
     } finally {
       setIsSubmitting(false);
@@ -446,80 +489,178 @@ export default function AddEmployeeSchedule({
             />
             <FormField
               control={form.control}
-              name="employee_id"
-              render={({ field }) => (
-                <FormItem className="flex flex-col">
-                  <FormLabel className="flex gap-1">
-                    {t.employee || "Employee"} <Required />
-                  </FormLabel>
-                  <Popover open={popoverStates.employee} onOpenChange={(open) => setPopoverStates(prev => ({ ...prev, employee: open }))}>
-                    <PopoverTrigger asChild>
-                      <FormControl>
-                        <Button
-                          variant="outline"
-                          role="combobox"
-                          aria-expanded={popoverStates.employee}
-                          className={cn(
-                            "flex h-10 w-full rounded-full border border-border-grey bg-transparent px-3 text-sm font-normal shadow-none text-text-primary transition-colors hover:bg-transparent focus:outline-none focus:border-primary focus:ring-0 disabled:cursor-not-allowed disabled:opacity-50 md:text-sm max-w-[350px] 3xl:max-w-[450px] justify-between",
-                            !field.value && "text-text-secondary"
+              name="employee_ids"
+              render={({ field }) => {
+                const selectedIds: number[] = Array.isArray(field.value) ? field.value : [];
+                const visibleEmployees = getFilteredEmployees();
+
+                let triggerLabel = t.placeholder_employee || "Choose employee(s)";
+                if (selectedIds.length === 1) {
+                  triggerLabel = getEmployeeName(selectedIds[0]);
+                } else if (selectedIds.length > 1) {
+                  triggerLabel = `${getEmployeeName(selectedIds[0])} (+${selectedIds.length - 1} more)`;
+                }
+
+                const toggleEmployee = (empId: number) => {
+                  if (isEditMode) {
+                    field.onChange([empId]);
+                    closePopover("employee");
+                    return;
+                  }
+                  if (selectedIds.includes(empId)) {
+                    field.onChange(selectedIds.filter((id) => id !== empId));
+                  } else {
+                    field.onChange([...selectedIds, empId]);
+                  }
+                };
+
+                const selectAllVisible = () => {
+                  const visibleIds = visibleEmployees.map((e: any) => Number(e.employee_id));
+                  const merged = Array.from(new Set([...selectedIds, ...visibleIds]));
+                  field.onChange(merged);
+                };
+
+                return (
+                  <FormItem className="flex flex-col">
+                    <FormLabel className="flex items-center gap-1.5">
+                      <span>{t.employee || "Employee"}</span>
+                      <Required />
+                      {!isEditMode && selectedIds.length > 0 && (
+                        <span className="ml-1 inline-flex items-center rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary">
+                          {selectedIds.length} selected
+                        </span>
+                      )}
+                    </FormLabel>
+                    <Popover
+                      open={popoverStates.employee}
+                      onOpenChange={(open) =>
+                        setPopoverStates((prev) => ({ ...prev, employee: open }))
+                      }
+                    >
+                      <PopoverTrigger asChild>
+                        <FormControl>
+                          <Button
+                            variant="outline"
+                            role="combobox"
+                            aria-expanded={popoverStates.employee}
+                            className={cn(
+                              "flex h-10 w-full rounded-full border border-border-grey bg-transparent px-3 text-sm font-normal shadow-none text-text-primary transition-colors hover:bg-transparent focus:outline-none focus:border-primary focus:ring-0 disabled:cursor-not-allowed disabled:opacity-50 md:text-sm max-w-[350px] 3xl:max-w-[450px] justify-between",
+                              selectedIds.length === 0 && "text-text-secondary"
+                            )}
+                            disabled={isSearchingEmployees}
+                          >
+                            <span className="truncate">{triggerLabel}</span>
+                            <ChevronDown className="ml-2 h-4 w-4 text-text-primary shrink-0" />
+                          </Button>
+                        </FormControl>
+                      </PopoverTrigger>
+                      <PopoverContent className="w-[360px] p-0 border-none shadow-dropdown bg-accent z-[100]" align="start">
+                        <Command shouldFilter={false}>
+                          <CommandInput
+                            placeholder={t.search_employees || "Search employees..."}
+                            className="border-none"
+                            value={employeeSearchTerm}
+                            onValueChange={setEmployeeSearchTerm}
+                          />
+                          {!isEditMode && visibleEmployees.length > 0 && (
+                            <div className="flex items-center justify-between px-3 py-1.5 border-b border-border-accent text-xs">
+                              <span className="text-text-secondary font-medium">
+                                {selectedIds.length} selected
+                              </span>
+                              <div className="flex items-center gap-3">
+                                <button
+                                  type="button"
+                                  onClick={selectAllVisible}
+                                  className="text-primary font-semibold hover:underline"
+                                >
+                                  Select visible ({visibleEmployees.length})
+                                </button>
+                                {selectedIds.length > 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => field.onChange([])}
+                                    className="text-red-500 font-semibold hover:underline"
+                                  >
+                                    Clear
+                                  </button>
+                                )}
+                              </div>
+                            </div>
                           )}
-                          disabled={isSearchingEmployees}
-                        >
-                          <span className="truncate">
-                            {field.value
-                              ? getEmployeeName(field.value)
-                              : t.placeholder_employee || "Choose employee"}
-                          </span>
-                          <ChevronDown className="ml-2 h-4 w-4 text-text-primary" />
-                        </Button>
-                      </FormControl>
-                    </PopoverTrigger>
-                    <PopoverContent className="w-[350px] p-0 border-none shadow-dropdown">
-                      <Command>
-                        <CommandInput 
-                          placeholder={t.search_employees || "Search employees..."} 
-                          className="border-none"
-                          onValueChange={setEmployeeSearchTerm}
-                        />
-                        <CommandEmpty>
-                          {isSearchingEmployees && employeeSearchTerm.length > 0
-                            ? t.searching || "Searching..."
-                            : t.no_employee_found || "No employee found"}
-                        </CommandEmpty>
-                        <CommandGroup className="max-h-64 overflow-auto">
-                          {getFilteredEmployees().map((item: any) => {
-                            const name = language === "ar"
-                              ? item.firstname_arb || item.employee_arb || item.employee_name
-                              : item.firstname_eng || item.employee_eng || item.employee_name;
-                            return (
-                              <CommandItem
-                                key={item.employee_id}
-                                value={name}
-                                onSelect={() => {
-                                  field.onChange(item.employee_id);
-                                  closePopover('employee');
-                                }}
-                              >
-                                <Check
-                                  className={cn(
-                                    "mr-2 h-4 w-4",
-                                    field.value === item.employee_id ? "opacity-100" : "opacity-0"
+                          <CommandEmpty>
+                            {isSearchingEmployees && employeeSearchTerm.length > 0
+                              ? t.searching || "Searching..."
+                              : t.no_employee_found || "No employee found"}
+                          </CommandEmpty>
+                          <CommandGroup className="max-h-64 overflow-auto">
+                            {visibleEmployees.map((item: any) => {
+                              const empId = Number(item.employee_id);
+                              const rawName =
+                                language === "ar"
+                                  ? item.firstname_arb || item.employee_arb || item.employee_name
+                                  : item.firstname_eng || item.employee_eng || item.employee_name;
+                              const label = item.emp_no ? `${item.emp_no} - ${rawName}` : rawName;
+                              const isSelected = selectedIds.includes(empId);
+                              return (
+                                <CommandItem
+                                  key={empId}
+                                  value={String(empId)}
+                                  onSelect={() => toggleEmployee(empId)}
+                                  className="cursor-pointer flex items-center gap-2.5 py-2 px-3"
+                                >
+                                  {isEditMode ? (
+                                    <Check
+                                      className={cn(
+                                        "h-4 w-4 text-primary shrink-0",
+                                        isSelected ? "opacity-100" : "opacity-0"
+                                      )}
+                                    />
+                                  ) : (
+                                    <Checkbox
+                                      checked={isSelected}
+                                      onCheckedChange={() => toggleEmployee(empId)}
+                                    />
                                   )}
-                                />
-                                {name}
-                              </CommandItem>
-                            );
-                          })}
-                        </CommandGroup>
-                      </Command>
-                    </PopoverContent>
-                  </Popover>
-                  <TranslatedError
-                    fieldError={form.formState.errors.employee_id}
-                    translations={errT}
-                  />
-                </FormItem>
-              )}
+                                  <span className="truncate">{label}</span>
+                                </CommandItem>
+                              );
+                            })}
+                          </CommandGroup>
+                        </Command>
+                      </PopoverContent>
+                    </Popover>
+                    {!isEditMode && selectedIds.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5 pt-1 max-w-[350px] 3xl:max-w-[450px]">
+                        {selectedIds.slice(0, 6).map((empId) => (
+                          <span
+                            key={empId}
+                            className="inline-flex items-center gap-1 rounded-full bg-background border border-border-accent px-2.5 py-0.5 text-xs text-text-primary"
+                          >
+                            <span className="truncate max-w-[160px]">{getEmployeeName(empId)}</span>
+                            <button
+                              type="button"
+                              onClick={() => field.onChange(selectedIds.filter((id) => id !== empId))}
+                              className="text-text-secondary hover:text-text-primary"
+                              aria-label="Remove employee"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          </span>
+                        ))}
+                        {selectedIds.length > 6 && (
+                          <span className="inline-flex items-center rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">
+                            +{selectedIds.length - 6} more
+                          </span>
+                        )}
+                      </div>
+                    )}
+                    <TranslatedError
+                      fieldError={form.formState.errors.employee_ids as any}
+                      translations={errT}
+                    />
+                  </FormItem>
+                );
+              }}
             />
             {!isEditMode && (
               <FormField
@@ -1174,6 +1315,58 @@ export default function AddEmployeeSchedule({
             />
           </div>
         </div>
+        {assignmentResult && assignmentResult.failures.length > 0 && (
+          <div className="mx-5 mb-4 rounded-xl border border-red-300 bg-red-50/70 dark:bg-red-950/30 dark:border-red-800 p-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2 text-red-700 dark:text-red-400 font-semibold text-sm">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>
+                  {assignmentResult.succeededCount > 0 ? (
+                    <>
+                      <span className="inline-flex items-center gap-1 text-green-700 dark:text-green-400 mr-2">
+                        <CheckCircle2 className="w-4 h-4" />
+                        {assignmentResult.succeededCount} succeeded
+                      </span>
+                      ·{" "}
+                    </>
+                  ) : null}
+                  {assignmentResult.failures.length} assignment(s) failed
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAssignmentResult(null)}
+                className="text-red-500 hover:text-red-700"
+                aria-label="Dismiss"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-xs text-text-secondary mt-1 mb-2">
+              Only the failed employees remain selected below so you can adjust and retry without duplicating succeeded assignments.
+            </p>
+            <div className="max-h-40 overflow-y-auto rounded-lg border border-red-200 dark:border-red-900 bg-accent">
+              <table className="w-full text-xs">
+                <thead className="border-b border-border-accent text-text-secondary">
+                  <tr>
+                    <th className="px-3 py-1.5 text-left font-semibold">Employee</th>
+                    <th className="px-3 py-1.5 text-left font-semibold">Failure Reason</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {assignmentResult.failures.map((f) => (
+                    <tr key={f.employee_id} className="border-b border-border-accent/50 last:border-0">
+                      <td className="px-3 py-1.5 font-medium text-text-primary whitespace-nowrap">
+                        {f.employee_name}
+                      </td>
+                      <td className="px-3 py-1.5 text-red-600 dark:text-red-400">{f.reason}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
         <div className="flex justify-end gap-2 items-center pt-2 py-5 px-5">
           <div className="flex gap-4 px-5">
             <Button

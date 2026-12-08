@@ -5,13 +5,16 @@ import EmployeeCard from './EmployeeCard';
 import LeaveAnalyticsCard from './LeaveAnalyticsCard';
 import ViolationsCard from './ViolationsCard';
 import WeeklyViolationSummary from './WeeklyViolationSummary';
-import WeeklyReportCard from './TeamReportCard';
 import TeamReportCard from './TeamReportCard';
+import TeamEmployeeFilterBar from './TeamEmployeeFilterBar';
 
 function TeamAttendancePage() {
     return (
         <TeamAttendanceDataProvider>
             <div className='flex flex-col gap-4'>
+                {/* Team Employee Filter (CHX-04) */}
+                <TeamEmployeeFilterBar />
+
                 {/* Employee Attendance Section */}
                 <div className="widget-group-1 flex justify-between gap-4">
                     <div className="card-widget w-full h-auto flex flex-col gap-4">

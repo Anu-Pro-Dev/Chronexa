@@ -113,11 +113,22 @@ function ViolationDrillDownModal({ open, onOpenChange, type, filter, count, colo
   const fetchWeeklyViolationDetail = useDashboardStore((s) => s.fetchWeeklyViolationDetail);
   const weeklyViolationDetailCache = useDashboardStore((s) => s.weeklyViolationDetailCache);
   const loading = useDashboardStore((s) => s.loadingWeeklyViolationDetail);
+  const selectedTeamEmployee = useDashboardStore((s) => s.selectedTeamEmployee);
 
   const cacheKey = `${summaryId}_${filter}_10000`;
   const detailData: any = weeklyViolationDetailCache[cacheKey];
 
-  const employees: EmployeeRow[] = detailData?.employees || [];
+  const employees: EmployeeRow[] = useMemo(() => {
+    const list: EmployeeRow[] = detailData?.employees || [];
+    if (!selectedTeamEmployee) return list;
+    return list.filter(
+      (emp) =>
+        String(emp.EmployeeID) === String(selectedTeamEmployee.employee_id) ||
+        (selectedTeamEmployee.emp_no &&
+          String(emp.EmployeeID) === String(selectedTeamEmployee.emp_no)) ||
+        emp.EmployeeName?.trim().toLowerCase() === selectedTeamEmployee.name?.trim().toLowerCase()
+    );
+  }, [detailData, selectedTeamEmployee]);
   const activeFilter: string = detailData?.activeFilter || filter;
   const total = detailData?.total ?? employees.length;
 

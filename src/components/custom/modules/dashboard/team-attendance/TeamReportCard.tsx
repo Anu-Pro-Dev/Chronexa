@@ -2,7 +2,8 @@
 import React, { useEffect, useState, useMemo, useCallback } from "react";
 import { useLanguage } from "@/src/providers/LanguageProvider";
 import { useAuthGuard } from "@/src/hooks/useAuthGuard";
-import { getTeamReportAttendance } from "@/src/lib/dashboardApiHandler";
+import { getReportAttendance, getTeamReportAttendance } from "@/src/lib/dashboardApiHandler";
+import { useDashboardStore } from "@/src/store/useDashboardStore";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/src/components/ui/tooltip";
 import { Download, Loader2 } from "lucide-react";
 
@@ -129,6 +130,7 @@ function TeamReportCard() {
   const { translations } = useLanguage();
   const t = translations?.modules?.dashboard || {};
   const { employeeId } = useAuthGuard(); // manager views their own team → manager_id = employeeId
+  const selectedTeamEmployee = useDashboardStore((s) => s.selectedTeamEmployee);
 
   const [records, setRecords] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
@@ -152,19 +154,27 @@ function TeamReportCard() {
   const currentMonth = today.getMonth() + 1;
   const currentYear = today.getFullYear();
 
-  // Fetch yesterday's team attendance.
+  // Fetch yesterday's team attendance (or filtered employee attendance).
   const fetchData = useCallback(async () => {
-    if (!employeeId) return;
+    if (!employeeId && !selectedTeamEmployee) return;
     setLoading(true);
     setError(null);
     try {
-      const res = await getTeamReportAttendance({
-        manager_id: employeeId,
-        from_date: yesterdayStr,
-        to_date: yesterdayStr,
-        limit: TEAM_FETCH_LIMIT,
-        offset: 0,
-      });
+      const res = selectedTeamEmployee
+        ? await getReportAttendance({
+            employee_ids: selectedTeamEmployee.employee_id,
+            from_date: yesterdayStr,
+            to_date: yesterdayStr,
+            limit: TEAM_FETCH_LIMIT,
+            offset: 0,
+          })
+        : await getTeamReportAttendance({
+            manager_id: employeeId!,
+            from_date: yesterdayStr,
+            to_date: yesterdayStr,
+            limit: TEAM_FETCH_LIMIT,
+            offset: 0,
+          });
       setRecords(res?.data || []);
     } catch (err: any) {
       console.error("Failed to fetch team report attendance:", err);
@@ -172,7 +182,7 @@ function TeamReportCard() {
     } finally {
       setLoading(false);
     }
-  }, [employeeId, yesterdayStr]);
+  }, [employeeId, selectedTeamEmployee, yesterdayStr]);
 
   useEffect(() => {
     fetchData();
@@ -188,18 +198,26 @@ function TeamReportCard() {
     return shuffled.slice(0, DISPLAY_COUNT);
   }, [records]);
 
-  // Full-month CSV for the whole team (fetched on demand at click).
+  // Full-month CSV for the whole team or selected employee (fetched on demand at click).
   const handleDownloadCsv = useCallback(async () => {
-    if (!employeeId || downloading) return;
+    if ((!employeeId && !selectedTeamEmployee) || downloading) return;
     setDownloading(true);
     try {
-      const res = await getTeamReportAttendance({
-        manager_id: employeeId,
-        from_date: monthFromDate,
-        to_date: yesterdayStr,
-        limit: 100000, // pull the full month for every team member
-        offset: 0,
-      });
+      const res = selectedTeamEmployee
+        ? await getReportAttendance({
+            employee_ids: selectedTeamEmployee.employee_id,
+            from_date: monthFromDate,
+            to_date: yesterdayStr,
+            limit: 500,
+            offset: 0,
+          })
+        : await getTeamReportAttendance({
+            manager_id: employeeId!,
+            from_date: monthFromDate,
+            to_date: yesterdayStr,
+            limit: 100000, // pull the full month for every team member
+            offset: 0,
+          });
       const data: any[] = res?.data || [];
       const rows = data.map(buildExportRow);
 
@@ -228,7 +246,7 @@ function TeamReportCard() {
     } finally {
       setDownloading(false);
     }
-  }, [employeeId, downloading, monthFromDate, yesterdayStr, yesterday, currentMonth, currentYear]);
+  }, [employeeId, selectedTeamEmployee, downloading, monthFromDate, yesterdayStr, yesterday, currentMonth, currentYear]);
 
   const yesterdayLabel = yesterday.toLocaleDateString("en-US", {
     weekday: "short", day: "numeric", month: "short", year: "numeric",

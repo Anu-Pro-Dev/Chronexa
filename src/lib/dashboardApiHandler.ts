@@ -30,12 +30,14 @@ export const getWorkHourTrends = async (month?: string) => {
 export const getTeamAttendanceDetails = async (
   date?: string,
   month?: number,
-  year?: number
+  year?: number,
+  employeeId?: number
 ) => {
   const queryParams = new URLSearchParams();
   if (date) queryParams.append('date', date);
   if (month) queryParams.append('month', String(month));
   if (year) queryParams.append('year', String(year));
+  if (employeeId) queryParams.append('employee_id', String(employeeId));
 
   const query = queryParams.toString();
   return apiRequest(
@@ -46,27 +48,35 @@ export const getTeamAttendanceDetails = async (
   );
 };
 
-export const getTeamLeaveAnalytics = async (year?: number) => {
+export const getTeamLeaveAnalytics = async (year?: number, employeeId?: number) => {
+  const queryParams = new URLSearchParams();
+  queryParams.append('year', String(year || new Date().getFullYear()));
+  if (employeeId) queryParams.append('employee_id', String(employeeId));
   return apiRequest(
-    `/dashboard/teamLeaveAnalytics?year=${year || new Date().getFullYear()}`, 
+    `/dashboard/teamLeaveAnalytics?${queryParams.toString()}`, 
     'GET',
     undefined,
     HEAVY_TIMEOUT
   );
 };
 
-export const getTeamViolationAnalytics = async (year?: number) => {
+export const getTeamViolationAnalytics = async (year?: number, employeeId?: number) => {
+  const queryParams = new URLSearchParams();
+  queryParams.append('year', String(year || new Date().getFullYear()));
+  if (employeeId) queryParams.append('employee_id', String(employeeId));
   return apiRequest(
-    `/dashboard/teamViolationAnalytics?year=${year || new Date().getFullYear()}`, 
+    `/dashboard/teamViolationAnalytics?${queryParams.toString()}`, 
     'GET',
     undefined,
     HEAVY_TIMEOUT
   );
 };
 
-export const getWeeklyViolationSummary = async (weekstart: string, weekend: string) => {
+export const getWeeklyViolationSummary = async (weekstart: string, weekend: string, employeeId?: number) => {
+  const queryParams = new URLSearchParams({ weekstart, weekend });
+  if (employeeId) queryParams.append('employee_id', String(employeeId));
   return apiRequest(
-    `/dashboard/weekly_violation_summary?weekstart=${weekstart}&weekend=${weekend}`,
+    `/dashboard/weekly_violation_summary?${queryParams.toString()}`,
     'GET'
   );
 };

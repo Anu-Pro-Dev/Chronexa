@@ -64,6 +64,7 @@ function WeeklyViolationSummary() {
   const loadingWeeklyViolation = useDashboardStore((s) => s.loadingWeeklyViolation);
   const fetchWeeklyViolationDetail = useDashboardStore((s) => s.fetchWeeklyViolationDetail);
   const weeklyViolationDetailCache = useDashboardStore((s) => s.weeklyViolationDetailCache);
+  const selectedTeamEmployee = useDashboardStore((s) => s.selectedTeamEmployee);
 
   const [modal, setModal] = useState<ModalState | null>(null);
   const [weekOffset, setWeekOffset] = useState(-1);
@@ -84,20 +85,45 @@ function WeeklyViolationSummary() {
 
   useEffect(() => {
     if (summaryId) {
-      fetchWeeklyViolationDetail(summaryId, "", 5);
+      fetchWeeklyViolationDetail(summaryId, "", selectedTeamEmployee ? 10000 : 5);
     }
-  }, [summaryId, fetchWeeklyViolationDetail]);
+  }, [summaryId, selectedTeamEmployee, fetchWeeklyViolationDetail]);
 
-  const allEmployees: EmployeeRow[] = summaryId
-    ? (weeklyViolationDetailCache[`${summaryId}__5`]?.employees ?? [])
-    : [];
+  const allEmployees: EmployeeRow[] = useMemo(() => {
+    if (!summaryId) return [];
+    if (!selectedTeamEmployee) {
+      return weeklyViolationDetailCache[`${summaryId}__5`]?.employees ?? [];
+    }
+    const fullList: EmployeeRow[] =
+      weeklyViolationDetailCache[`${summaryId}__10000`]?.employees ?? [];
+    return fullList.filter(
+      (emp) =>
+        String(emp.EmployeeID) === String(selectedTeamEmployee.employee_id) ||
+        (selectedTeamEmployee.emp_no &&
+          String(emp.EmployeeID) === String(selectedTeamEmployee.emp_no)) ||
+        emp.EmployeeName?.trim().toLowerCase() === selectedTeamEmployee.name?.trim().toLowerCase()
+    );
+  }, [summaryId, selectedTeamEmployee, weeklyViolationDetailCache]);
+
+  const lateCount = selectedTeamEmployee
+    ? allEmployees.reduce((s, e) => s + (Number(e.TotalLate) || 0), 0)
+    : weekData?.TotalLateCount || 0;
+  const earlyCount = selectedTeamEmployee
+    ? allEmployees.reduce((s, e) => s + (Number(e.TotalEarlyOut) || 0), 0)
+    : weekData?.TotalEarlyOutCount || 0;
+  const missedPunchCount = selectedTeamEmployee
+    ? allEmployees.reduce((s, e) => s + (Number(e.TotalMissedPunch) || 0), 0)
+    : weekData?.TotalMissedPunchCount || 0;
+  const incompleteDutyCount = selectedTeamEmployee
+    ? allEmployees.reduce((s, e) => s + (Number(e.TotalIncompleteDuty) || 0), 0)
+    : weekData?.TotalIncompleteDutyCount || 0;
 
   const widgets = [
     {
       label: "Late In",
       subLabel: "arrivals this week",
       filter: "late",
-      value: weekData?.TotalLateCount || 0,
+      value: lateCount,
       color: "#FF6347",
       icon: <ClockIcon color="#FF6347" className="w-4 h-4"/>,
     },
@@ -105,7 +131,7 @@ function WeeklyViolationSummary() {
       label: "Early Out",
       subLabel: "left early this week",
       filter: "early",
-      value: weekData?.TotalEarlyOutCount || 0,
+      value: earlyCount,
       color: "#FFBF00",
       icon: <ArrowUpIcon className="size-5 text-[#FFBF00] w-4 h-4"/>,
     },
@@ -113,7 +139,7 @@ function WeeklyViolationSummary() {
       label: "Missed Punch",
       subLabel: "missed punch this week",
       filter: "missed_punch",
-      value: weekData?.TotalMissedPunchCount || 0,
+      value: missedPunchCount,
       color: "#0078D4",
       icon: <ViolationIcon color="#0078D4" />,
     },
@@ -121,17 +147,14 @@ function WeeklyViolationSummary() {
       label: "Incomplete Duty",
       subLabel: "incomplete this week",
       filter: "incomplete_duty",
-      value: weekData?.TotalIncompleteDutyCount || 0,
+      value: incompleteDutyCount,
       color: "#1E9090",
       icon: <ArrowDownIcon className="size-5 text-[#1E9090] w-4 h-4"/>,
     },
   ];
 
   const totalViolations =
-    (weekData?.TotalLateCount || 0) +
-    (weekData?.TotalEarlyOutCount || 0) +
-    (weekData?.TotalMissedPunchCount || 0) +
-    (weekData?.TotalIncompleteDutyCount || 0) || 1;
+    lateCount + earlyCount + missedPunchCount + incompleteDutyCount || 1;
 
   function openDrillDown(widget: typeof widgets[0]) {
     setModal({

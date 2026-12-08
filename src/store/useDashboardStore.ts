@@ -13,6 +13,12 @@ import {
   getWeeklyViolationDetail,
 } from "@/src/lib/dashboardApiHandler";
 
+export interface TeamEmployeeFilter {
+  employee_id: number;
+  emp_no?: string;
+  name: string;
+}
+
 interface DashboardStore {
   roleId: number | null;
   privileges: any[];
@@ -40,23 +46,26 @@ interface DashboardStore {
 
   teamAttendanceCache: Record<string, any[]>;
   loadingTeamAttendance: boolean;
-  fetchTeamAttendance: (date?: string, month?: number, year?: number) => Promise<void>;
+  fetchTeamAttendance: (date?: string, month?: number, year?: number, employeeId?: number) => Promise<void>;
 
-  teamLeaveAnalyticsCache: Record<number, any[]>;
+  teamLeaveAnalyticsCache: Record<string, any[]>;
   loadingTeamLeaveAnalytics: boolean;
-  fetchTeamLeaveAnalyticsForYear: (year: number) => Promise<void>;
+  fetchTeamLeaveAnalyticsForYear: (year: number, employeeId?: number) => Promise<void>;
 
-  teamViolationAnalyticsCache: Record<number, any[]>;
+  teamViolationAnalyticsCache: Record<string, any[]>;
   loadingTeamViolationAnalytics: boolean;
-  fetchTeamViolationAnalyticsForYear: (year: number) => Promise<void>;
+  fetchTeamViolationAnalyticsForYear: (year: number, employeeId?: number) => Promise<void>;
 
   weeklyViolationCache: Record<string, any>;
   loadingWeeklyViolation: boolean;
-  fetchWeeklyViolationSummary: (weekstart: string, weekend: string) => Promise<void>;
+  fetchWeeklyViolationSummary: (weekstart: string, weekend: string, employeeId?: number) => Promise<void>;
 
   weeklyViolationDetailCache: Record<string, any>;
   loadingWeeklyViolationDetail: boolean;
   fetchWeeklyViolationDetail: (summaryId: number, filter: string, limit?: number) => Promise<void>;
+
+  selectedTeamEmployee: TeamEmployeeFilter | null;
+  setSelectedTeamEmployee: (emp: TeamEmployeeFilter | null) => void;
 
   errorTeamDashboard: string | null;
 }
@@ -249,14 +258,17 @@ export const useDashboardStore = create<DashboardStore>()(
       loadingWeeklyViolation: false,
       weeklyViolationDetailCache: {},
       loadingWeeklyViolationDetail: false,
+      selectedTeamEmployee: null,
+      setSelectedTeamEmployee: (emp) => set({ selectedTeamEmployee: emp }),
       errorTeamDashboard: null,
 
-      fetchTeamAttendance: async (date?: string, month?: number, year?: number) => {
-        const cacheKey = date
+      fetchTeamAttendance: async (date?: string, month?: number, year?: number, employeeId?: number) => {
+        const baseKey = date
           ? `date-${date}`
           : month && year
             ? `month-${month}-${year}`
             : `current`;
+        const cacheKey = employeeId ? `${baseKey}_emp-${employeeId}` : baseKey;
 
         const { teamAttendanceCache } = get();
 
@@ -267,7 +279,7 @@ export const useDashboardStore = create<DashboardStore>()(
         set({ loadingTeamAttendance: true, errorTeamDashboard: null });
 
         try {
-          const response = await getTeamAttendanceDetails(date, month, year);
+          const response = await getTeamAttendanceDetails(date, month, year, employeeId);
 
           if (response?.success && response?.data) {
             set((state) => ({
@@ -299,23 +311,24 @@ export const useDashboardStore = create<DashboardStore>()(
         }
       },
 
-      fetchTeamLeaveAnalyticsForYear: async (year: number) => {
+      fetchTeamLeaveAnalyticsForYear: async (year: number, employeeId?: number) => {
+        const cacheKey = employeeId ? `${year}_emp-${employeeId}` : String(year);
         const { teamLeaveAnalyticsCache } = get();
 
-        if (teamLeaveAnalyticsCache[year]) {
+        if (teamLeaveAnalyticsCache[cacheKey]) {
           return;
         }
 
         set({ loadingTeamLeaveAnalytics: true });
 
         try {
-          const response = await getTeamLeaveAnalytics(year);
+          const response = await getTeamLeaveAnalytics(year, employeeId);
 
           if (response?.success && response?.data) {
             set((state) => ({
               teamLeaveAnalyticsCache: {
                 ...state.teamLeaveAnalyticsCache,
-                [year]: response.data,
+                [cacheKey]: response.data,
               },
               loadingTeamLeaveAnalytics: false,
             }));
@@ -323,7 +336,7 @@ export const useDashboardStore = create<DashboardStore>()(
             set((state) => ({
               teamLeaveAnalyticsCache: {
                 ...state.teamLeaveAnalyticsCache,
-                [year]: [],
+                [cacheKey]: [],
               },
               loadingTeamLeaveAnalytics: false,
             }));
@@ -333,30 +346,31 @@ export const useDashboardStore = create<DashboardStore>()(
           set((state) => ({
             teamLeaveAnalyticsCache: {
               ...state.teamLeaveAnalyticsCache,
-              [year]: [],
+              [cacheKey]: [],
             },
             loadingTeamLeaveAnalytics: false,
           }));
         }
       },
 
-      fetchTeamViolationAnalyticsForYear: async (year: number) => {
+      fetchTeamViolationAnalyticsForYear: async (year: number, employeeId?: number) => {
+        const cacheKey = employeeId ? `${year}_emp-${employeeId}` : String(year);
         const { teamViolationAnalyticsCache } = get();
 
-        if (teamViolationAnalyticsCache[year]) {
+        if (teamViolationAnalyticsCache[cacheKey]) {
           return;
         }
 
         set({ loadingTeamViolationAnalytics: true });
 
         try {
-          const response = await getTeamViolationAnalytics(year);
+          const response = await getTeamViolationAnalytics(year, employeeId);
 
           if (response?.success && response?.data) {
             set((state) => ({
               teamViolationAnalyticsCache: {
                 ...state.teamViolationAnalyticsCache,
-                [year]: response.data,
+                [cacheKey]: response.data,
               },
               loadingTeamViolationAnalytics: false,
             }));
@@ -364,7 +378,7 @@ export const useDashboardStore = create<DashboardStore>()(
             set((state) => ({
               teamViolationAnalyticsCache: {
                 ...state.teamViolationAnalyticsCache,
-                [year]: [],
+                [cacheKey]: [],
               },
               loadingTeamViolationAnalytics: false,
             }));
@@ -374,15 +388,16 @@ export const useDashboardStore = create<DashboardStore>()(
           set((state) => ({
             teamViolationAnalyticsCache: {
               ...state.teamViolationAnalyticsCache,
-              [year]: [],
+              [cacheKey]: [],
             },
             loadingTeamViolationAnalytics: false,
           }));
         }
       },
 
-      fetchWeeklyViolationSummary: async (weekstart: string, weekend: string) => {
-        const cacheKey = `${weekstart}_${weekend}`;
+      fetchWeeklyViolationSummary: async (weekstart: string, weekend: string, employeeId?: number) => {
+        const baseKey = `${weekstart}_${weekend}`;
+        const cacheKey = employeeId ? `${baseKey}_emp-${employeeId}` : baseKey;
         const { weeklyViolationCache } = get();
 
         if (weeklyViolationCache[cacheKey]) {
@@ -392,7 +407,7 @@ export const useDashboardStore = create<DashboardStore>()(
         set({ loadingWeeklyViolation: true });
 
         try {
-          const response = await getWeeklyViolationSummary(weekstart, weekend);
+          const response = await getWeeklyViolationSummary(weekstart, weekend, employeeId);
 
           if (response?.success && response?.data) {
             set((state) => ({

@@ -148,7 +148,7 @@ export default function EmployeeCardData() {
       icon: <EmployeesIcon />,
     },
     {
-      label: t?.project_managers || "PROJECT MANAGERS",
+      label: t?.project_managers || "MANAGERS",
       value: animated.ProjectManagers,
       subLabel: "total managers",
       progress: total > 0 ? Math.round((animated.ProjectManagers / total) * 100) : 0,
