@@ -115,6 +115,12 @@ export default function PowerHeader({
       'costCodeMaster': 'id',
       'pcp-location-master': 'location_id',
       'pcpLocationMaster': 'location_id',
+      'spark-employee-location': 'location_id',
+      'sparkEmployeeLocation': 'location_id',
+      'spark-location': 'location_id',
+      'open-location': 'open_location_id',
+      'openLocation': 'open_location_id',
+      'open_location': 'open_location_id',
     };
     
     if (specialMappings[entityName]) {

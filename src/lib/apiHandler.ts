@@ -16,13 +16,13 @@ const apiInstance = axios.create({
 });
 
 // Function to handle API requests
-export const apiRequest = async (endpoint: string, method: "GET" | "POST" | "PUT" | "DELETE" | "PATCH", data?: any, timeout?: number) => {
+export const apiRequest = async (endpoint: string, method: "GET" | "POST" | "PUT" | "DELETE" | "PATCH", data?: any, timeout?: number, responseType?: "json" | "blob" | "arraybuffer" | "text"): Promise<any> => {
   try {
     const token = getAuthToken();
 
     const isFormData = typeof FormData !== "undefined" && data instanceof FormData;
 
-    const config = {
+    const config: any = { ...(responseType ? { responseType } : {}),
       method,
       url: endpoint,
       data,
@@ -1730,6 +1730,7 @@ export const getAllPcpLocationMasterUnpaginated = async (params?: { is_active?: 
   return apiRequest(`/pcp-location-master${qStr ? `?${qStr}` : ""}`, "GET");
 };
 
+<<<<<<< HEAD
 // ── Basatin Employee Location Mapping APIs ────────────────────────────
 export const addBasatinEmployeeLocationMappingRequest = async (data: {
   employee_number: string;
@@ -1796,4 +1797,72 @@ export const getAllBasatinEmployeeLocationMappingUnpaginated = async (params?: {
   if (params?.active_flag !== undefined) query.set("active_flag", String(params.active_flag));
   const qStr = query.toString();
   return apiRequest(`/basatin-employee-location-mapping${qStr ? `?${qStr}` : ""}`, "GET");
+=======
+export type SparkEmployeeLocationPayload = {
+  EmployeeNumber: string;
+  NameEng?: string | null;
+  LocationCode?: string | null;
+  LocationEng?: string | null;
+  CountryCode?: string | null;
+  Radius?: string | null;
+  Geolocation?: string | null;
+  latitude?: number;
+  longitude?: number;
+  City?: string | null;
+  FromDate?: string | null;
+  ToDate?: string | null;
+};
+
+export const addSparkEmployeeLocationRequest = async (data: SparkEmployeeLocationPayload) => {
+  return apiRequest("/spark-employee-location/add", "POST", data);
+};
+
+export const editSparkEmployeeLocationRequest = async (
+  data: SparkEmployeeLocationPayload & { location_id: number }
+) => {
+  const { location_id, ...payload } = data;
+  return apiRequest(`/spark-employee-location/update/${location_id}`, "PUT", payload);
+};
+
+export const getSparkEmployeeLocationById = async (location_id: number) => {
+  return apiRequest(`/spark-employee-location/get/${location_id}`, "GET");
+};
+
+export const deleteSparkEmployeeLocationRequest = async (location_id: number) => {
+  return apiRequest(`/spark-employee-location/delete/${location_id}`, "DELETE");
+};
+
+export const deleteBulkSparkEmployeeLocationRequest = async (ids: number[]) => {
+  return apiRequest("/spark-employee-location/delete", "DELETE", { ids });
+};
+
+export const getAllSparkEmployeeLocationUnpaginated = async (params?: {
+  employee_number?: string;
+  location_ids?: string;
+}) => {
+  const query = new URLSearchParams();
+  if (params?.employee_number) query.set("employee_number", params.employee_number);
+  if (params?.location_ids) query.set("location_ids", params.location_ids);
+  const qStr = query.toString();
+  return apiRequest(`/spark-employee-location${qStr ? `?${qStr}` : ""}`, "GET");
+};
+
+export type OpenLocationPayload = {
+  employee_id?: number | null;
+  employee_number?: string | null;
+  employee_name?: string | null;
+  is_active?: boolean;
+};
+
+export const addOpenLocationRequest = async (data: OpenLocationPayload) => {
+  return apiRequest("/open-location/add", "POST", data);
+};
+
+export const deleteOpenLocationRequest = async (open_location_id: number) => {
+  return apiRequest(`/open-location/delete/${open_location_id}`, "DELETE");
+};
+
+export const deleteBulkOpenLocationRequest = async (ids: number[]) => {
+  return apiRequest("/open-location/delete", "DELETE", { ids });
+>>>>>>> d58253ea9e23ffca0230bc80a1471f2834f405a8
 };

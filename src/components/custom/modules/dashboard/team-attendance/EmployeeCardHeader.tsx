@@ -8,8 +8,8 @@ import { Button } from "@/src/components/ui/button";
 import { Calendar1Icon } from "@/src/icons/icons";
 import { cn } from "@/src/lib/utils";
 import { ExportButton } from "../export/ExportButton";
-import type { ExportColumn } from "../export/DashboardExcelExporter";
-import { useTeamAttendanceData } from "./TeamAttendanceDataProvider";
+import { exportTeamAttendance } from "@/src/lib/dashboardApiHandler";
+import toast from "react-hot-toast";
 
 export const EmployeeCardHeader = () => {
   const { translations } = useLanguage();
@@ -18,7 +18,6 @@ export const EmployeeCardHeader = () => {
   const setSelectedDate = useSelectedDate((s) => s.setDate);
   const [localDate, setLocalDate] = useState<Date>(selectedDate);
   const [open, setOpen] = useState(false);
-  const { teamAttendanceDetails } = useTeamAttendanceData();
 
   useEffect(() => {
     setLocalDate(selectedDate);
@@ -32,12 +31,38 @@ export const EmployeeCardHeader = () => {
     }
   };
 
-  const formatHrs = (v: any) => {
-    if (!v || v === "0:00" || v === "00:00") return "0";
-    const [h, m] = String(v).split(":");
-    return `${Number(h) + Number(m) / 60}`;
+  const handleBackendExport = async () => {
+    try {
+      const pad = (n: number) => (n < 10 ? `0${n}` : n);
+      const targetDate = localDate || selectedDate || new Date();
+      const formattedDate = `${targetDate.getFullYear()}-${pad(targetDate.getMonth() + 1)}-${pad(targetDate.getDate())}`;
+
+      const blob = await exportTeamAttendance("all", formattedDate);
+      const filename = `Team_Attendance_all_${formattedDate}.xlsx`;
+
+      const blobUrl = window.URL.createObjectURL(
+        blob instanceof Blob
+          ? blob
+          : new Blob([blob], {
+              type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            })
+      );
+      const a = document.createElement("a");
+      a.href = blobUrl;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(blobUrl);
+
+      toast.success("Team attendance export downloaded successfully");
+    } catch (error: any) {
+      console.error("Error exporting team attendance:", error);
+      toast.error(error?.message || "Failed to download Excel");
+    }
   };
 
+<<<<<<< HEAD
   const teamExportColumns: ExportColumn[] = [
     { header: "Metric", key: "metric", width: 22 },
     { header: "Value", key: "value", width: 14 },
@@ -58,6 +83,8 @@ export const EmployeeCardHeader = () => {
       ]
     : [];
 
+=======
+>>>>>>> d58253ea9e23ffca0230bc80a1471f2834f405a8
   return (
     <div className="flex flex-row justify-between p-4">
       <div className="flex gap-2 items-center">
@@ -65,12 +92,7 @@ export const EmployeeCardHeader = () => {
           {t?.emp_overview || "Employee Overview"}
         </h5>
         <ExportButton
-          data={teamExportData}
-          columns={teamExportColumns}
-          meta={{
-            title: "Employee Overview",
-            filters: { Date: localDate?.toDateString() ?? "" },
-          }}
+          onExport={handleBackendExport}
         />
       </div>
 

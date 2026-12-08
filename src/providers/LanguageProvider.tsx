@@ -538,9 +538,20 @@ export default function LanguageProvider({
           value: "pcp_location_master",
         },
         {
+<<<<<<< HEAD
           label: currentLanguageData.translations?.modules?.workload?.cost_center_mapping || "Cost Center Mapping",
           path: "/workload/cost-center-mapping/",
           value: "cost_center_mapping",
+=======
+          label: currentLanguageData.translations?.modules?.workload?.spark_location || "Spark Location",
+          path: "/workload/spark-location/",
+          value: "spark_location",
+        },
+        {
+          label: currentLanguageData.translations?.modules?.workload?.open_location || "Open Location",
+          path: "/workload/open-location/",
+          value: "open_location",
+>>>>>>> d58253ea9e23ffca0230bc80a1471f2834f405a8
         },
       ],
     };
