@@ -1060,6 +1060,7 @@
         "project_location": "Project Location",
         "user_mapping": "User Mapping",
         "cost_center_location": "Cost Center Location",
+        "cost_center_mapping": "Cost Center Mapping",
       "pcp_location_master": "PCP Location Master",
       "pcp-location-master": "PCP Location Master",
         "project_name": "Project Name",
@@ -1159,7 +1160,10 @@
       "ifm-location-master": "Project Location",
       "ifm-employee-location-mapping": "User Mapping",
       "cost-code-master": "Cost Center Location",
-      "cost_code_master": "Cost Center Location"
+      "cost_code_master": "Cost Center Location",
+      "cost_center_mapping": "Cost Center Mapping",
+      "cost-center-mapping": "Cost Center Mapping",
+      "basatin-employee-location-mapping": "Cost Center Mapping"
     },
     "toastNotifications": {
       "formsubmission_error": "Form submission error.",

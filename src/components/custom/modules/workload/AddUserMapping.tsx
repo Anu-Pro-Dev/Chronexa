@@ -6,6 +6,9 @@ import * as z from "zod";
 import { Input } from "@/src/components/ui/input";
 import { Button } from "@/src/components/ui/button";
 import { Checkbox } from "@/src/components/ui/checkbox";
+import { Calendar } from "@/src/components/ui/calendar";
+import { CalendarIcon } from "@/src/icons/icons";
+import { format } from "date-fns";
 import {
   Popover,
   PopoverContent,
@@ -65,6 +68,44 @@ function getEmployeeDisplay(emp: any, language: string) {
   return firstName ? `${empNo} - ${firstName}` : empNo;
 }
 
+const parseDateString = (dateVal: string | null | undefined): Date | undefined => {
+  if (!dateVal) return undefined;
+  try {
+    const str = String(dateVal).trim();
+    if (!str || str === "-") return undefined;
+
+    if (/^\d{4}-\d{2}-\d{2}/.test(str)) {
+      const parts = str.split("T")[0].split("-").map(Number);
+      const d = new Date(parts[0], parts[1] - 1, parts[2]);
+      return isNaN(d.getTime()) ? undefined : d;
+    }
+
+    const d = new Date(str);
+    return isNaN(d.getTime()) ? undefined : d;
+  } catch {
+    return undefined;
+  }
+};
+
+const formatDateForInput = (dateVal: string | null | undefined) => {
+  const d = parseDateString(dateVal);
+  if (!d) return "";
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, "0");
+  const dd = String(d.getDate()).padStart(2, "0");
+  return `${yyyy}-${mm}-${dd}`;
+};
+
+const formatDateDisplay = (dateVal: string | null | undefined): string | null => {
+  const d = parseDateString(dateVal);
+  if (!d) return null;
+  try {
+    return format(d, "dd/MM/yyyy");
+  } catch {
+    return null;
+  }
+};
+
 export default function AddUserMapping({
   on_open_change,
   selectedRowData,
@@ -78,6 +119,10 @@ export default function AddUserMapping({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [empOpen, setEmpOpen] = useState(false);
   const [locOpen, setLocOpen] = useState(false);
+  const [popoverStates, setPopoverStates] = useState({
+    fromDate: false,
+    toDate: false,
+  });
 
   const [empSearch, setEmpSearch] = useState("");
   const debouncedEmpSearch = useDebounce(empSearch, 300);
@@ -138,17 +183,6 @@ export default function AddUserMapping({
       active_flag: true,
     },
   });
-
-  const formatDateForInput = (dateVal: string | null | undefined) => {
-    if (!dateVal) return "";
-    try {
-      const d = new Date(dateVal);
-      if (isNaN(d.getTime())) return "";
-      return d.toISOString().split("T")[0];
-    } catch {
-      return "";
-    }
-  };
 
   useEffect(() => {
     if (selectedRowData) {
@@ -242,7 +276,7 @@ export default function AddUserMapping({
   return (
     <Form {...form}>
       <form onSubmit={form.handleSubmit(onSubmit)}>
-        <div className="flex flex-col gap-6">
+        <div className="flex flex-col gap-6 pt-4">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6 min-w-0">
             {/* Searchable Employee Combobox */}
             <FormField
@@ -455,32 +489,118 @@ export default function AddUserMapping({
               }}
             />
 
-            {/* From Date */}
+            {/* From Date (Calendar Component) */}
             <FormField
               control={form.control}
               name="from_date"
-              render={({ field }) => (
-                <FormItem className="min-w-0">
-                  <FormLabel>{t.from_date || "From Date"}</FormLabel>
-                  <FormControl>
-                    <Input type="date" {...field} />
-                  </FormControl>
-                </FormItem>
-              )}
+              render={({ field }) => {
+                const formattedDate = formatDateDisplay(field.value);
+                const selectedDate = parseDateString(field.value);
+
+                return (
+                  <FormItem className="min-w-0">
+                    <FormLabel>{t.from_date || "From Date"}</FormLabel>
+                    <Popover
+                      open={popoverStates.fromDate}
+                      onOpenChange={(open) =>
+                        setPopoverStates((prev) => ({ ...prev, fromDate: open }))
+                      }
+                    >
+                      <PopoverTrigger asChild>
+                        <FormControl>
+                          <Button
+                            variant="outline"
+                            size="lg"
+                            className={cn(
+                              "w-full bg-accent px-3 flex justify-between items-center text-text-primary text-sm font-normal overflow-hidden",
+                              !field.value && "text-muted-foreground"
+                            )}
+                          >
+                            <span className="truncate">
+                              {formattedDate ? formattedDate : (t.placeholder_date || "Choose date")}
+                            </span>
+                            <CalendarIcon className="shrink-0" />
+                          </Button>
+                        </FormControl>
+                      </PopoverTrigger>
+                      <PopoverContent className="w-auto p-0 z-[100]" align="start">
+                        <Calendar
+                          mode="single"
+                          selected={selectedDate}
+                          onSelect={(date) => {
+                            if (date) {
+                              const yyyy = date.getFullYear();
+                              const mm = String(date.getMonth() + 1).padStart(2, "0");
+                              const dd = String(date.getDate()).padStart(2, "0");
+                              field.onChange(`${yyyy}-${mm}-${dd}`);
+                            } else {
+                              field.onChange("");
+                            }
+                            setPopoverStates((prev) => ({ ...prev, fromDate: false }));
+                          }}
+                        />
+                      </PopoverContent>
+                    </Popover>
+                  </FormItem>
+                );
+              }}
             />
 
-            {/* To Date */}
+            {/* To Date (Calendar Component) */}
             <FormField
               control={form.control}
               name="to_date"
-              render={({ field }) => (
-                <FormItem className="min-w-0">
-                  <FormLabel>{t.to_date || "To Date"}</FormLabel>
-                  <FormControl>
-                    <Input type="date" {...field} />
-                  </FormControl>
-                </FormItem>
-              )}
+              render={({ field }) => {
+                const formattedDate = formatDateDisplay(field.value);
+                const selectedDate = parseDateString(field.value);
+
+                return (
+                  <FormItem className="min-w-0">
+                    <FormLabel>{t.to_date || "To Date"}</FormLabel>
+                    <Popover
+                      open={popoverStates.toDate}
+                      onOpenChange={(open) =>
+                        setPopoverStates((prev) => ({ ...prev, toDate: open }))
+                      }
+                    >
+                      <PopoverTrigger asChild>
+                        <FormControl>
+                          <Button
+                            variant="outline"
+                            size="lg"
+                            className={cn(
+                              "w-full bg-accent px-3 flex justify-between items-center text-text-primary text-sm font-normal overflow-hidden",
+                              !field.value && "text-muted-foreground"
+                            )}
+                          >
+                            <span className="truncate">
+                              {formattedDate ? formattedDate : (t.placeholder_date || "Choose date")}
+                            </span>
+                            <CalendarIcon className="shrink-0" />
+                          </Button>
+                        </FormControl>
+                      </PopoverTrigger>
+                      <PopoverContent className="w-auto p-0 z-[100]" align="start">
+                        <Calendar
+                          mode="single"
+                          selected={selectedDate}
+                          onSelect={(date) => {
+                            if (date) {
+                              const yyyy = date.getFullYear();
+                              const mm = String(date.getMonth() + 1).padStart(2, "0");
+                              const dd = String(date.getDate()).padStart(2, "0");
+                              field.onChange(`${yyyy}-${mm}-${dd}`);
+                            } else {
+                              field.onChange("");
+                            }
+                            setPopoverStates((prev) => ({ ...prev, toDate: false }));
+                          }}
+                        />
+                      </PopoverContent>
+                    </Popover>
+                  </FormItem>
+                );
+              }}
             />
 
             {/* Active Flag */}

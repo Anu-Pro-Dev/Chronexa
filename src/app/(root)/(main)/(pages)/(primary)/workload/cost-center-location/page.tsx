@@ -114,12 +114,8 @@ export default function Page() {
         headerName: t.geocoordinates || "Geocoordinates",
       },
       {
-        field: "permit_extra_hours_text",
-        headerName: t.permit_extra_hours_flag || "Permit Extra Hours",
-      },
-      {
-        field: "extra_hours",
-        headerName: t.extra_hours || "Extra Hours",
+        field: "radius",
+        headerName: t.radius || "Radius",
       },
       {
         field: "week_off",

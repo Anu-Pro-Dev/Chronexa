@@ -61,6 +61,16 @@ const formSchema = z.object({
       message: "longitude_invalid",
     }),
   geocoordinates: z.string().optional(),
+  radius: z
+    .string()
+    .optional()
+    .refine(
+      (val) => {
+        if (val === undefined || val.trim() === "") return true;
+        return /^\d+$/.test(val.trim());
+      },
+      { message: "radius_invalid" }
+    ),
   start_time: z.string().optional(),
   end_time: z.string().optional(),
   permit_extra_hours_flag: z.boolean().default(false),
@@ -212,6 +222,7 @@ export default function AddCostCenterLocation({
       latitude: "",
       longitude: "",
       geocoordinates: "",
+      radius: "500",
       start_time: "08:00:00",
       end_time: "17:00:00",
       permit_extra_hours_flag: false,
@@ -263,6 +274,10 @@ export default function AddCostCenterLocation({
         latitude: lat,
         longitude: lng,
         geocoordinates: selectedRowData.geocoordinates || "",
+        radius:
+          selectedRowData.radius !== undefined && selectedRowData.radius !== null
+            ? String(selectedRowData.radius)
+            : "",
         start_time: formatTimeForInput(selectedRowData.start_time),
         end_time: formatTimeForInput(selectedRowData.end_time),
         permit_extra_hours_flag: !!selectedRowData.permit_extra_hours_flag,
@@ -280,6 +295,7 @@ export default function AddCostCenterLocation({
         latitude: "",
         longitude: "",
         geocoordinates: "",
+        radius: "500",
         start_time: "08:00:00",
         end_time: "17:00:00",
         permit_extra_hours_flag: false,
@@ -328,6 +344,12 @@ export default function AddCostCenterLocation({
         cost_code: values.cost_code.trim(),
         cost_center: values.cost_center ? values.cost_center.trim() : undefined,
         geocoordinates: values.geocoordinates ? values.geocoordinates.trim() : undefined,
+        radius:
+          values.radius !== undefined && values.radius.trim() !== ""
+            ? parseInt(values.radius.trim(), 10)
+            : selectedRowData
+              ? null
+              : undefined,
         start_time: formatTimeToUTCISO(values.start_time),
         end_time: formatTimeToUTCISO(values.end_time),
         permit_extra_hours_flag: values.permit_extra_hours_flag,
@@ -461,7 +483,7 @@ export default function AddCostCenterLocation({
               control={form.control}
               name="geocoordinates"
               render={({ field }) => (
-                <FormItem className="min-w-0 md:col-span-2">
+                <FormItem className="min-w-0">
                   <FormLabel>{t.geocoordinates || "Geocoordinates"}</FormLabel>
                   <FormControl>
                     <Input
@@ -472,6 +494,33 @@ export default function AddCostCenterLocation({
                       {...field}
                     />
                   </FormControl>
+                </FormItem>
+              )}
+            />
+
+            {/* Radius (Whole number in meters, >= 0) */}
+            <FormField
+              control={form.control}
+              name="radius"
+              render={({ field }) => (
+                <FormItem className="min-w-0">
+                  <FormLabel>{t.radius || "Radius"}</FormLabel>
+                  <FormControl>
+                    <Input
+                      type="text"
+                      inputMode="numeric"
+                      placeholder={t.placeholder_radius || "Enter radius in meters (e.g. 500)"}
+                      value={field.value ?? ""}
+                      onChange={(e) => {
+                        const cleaned = e.target.value.replace(/[^0-9]/g, "");
+                        field.onChange(cleaned);
+                      }}
+                    />
+                  </FormControl>
+                  <TranslatedError
+                    fieldError={form.formState.errors.radius}
+                    translations={errT}
+                  />
                 </FormItem>
               )}
             />

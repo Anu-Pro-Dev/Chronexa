@@ -1605,6 +1605,7 @@ export const addCostCodeMasterRequest = async (data: {
   cost_code?: string;
   cost_center?: string;
   geocoordinates?: string;
+  radius?: number | null;
   start_time?: string;
   end_time?: string;
   permit_extra_hours_flag?: boolean;
@@ -1623,6 +1624,7 @@ export const addBulkCostCodeMasterRequest = async (data: {
     cost_code?: string;
     cost_center?: string;
     geocoordinates?: string;
+    radius?: number | null;
     start_time?: string;
     end_time?: string;
     permit_extra_hours_flag?: boolean;
@@ -1642,6 +1644,7 @@ export const editCostCodeMasterRequest = async (data: {
   cost_code?: string;
   cost_center?: string;
   geocoordinates?: string;
+  radius?: number | null;
   start_time?: string;
   end_time?: string;
   permit_extra_hours_flag?: boolean;
@@ -1725,4 +1728,72 @@ export const getAllPcpLocationMasterUnpaginated = async (params?: { is_active?: 
   if (params?.location_ids) query.set("location_ids", params.location_ids);
   const qStr = query.toString();
   return apiRequest(`/pcp-location-master${qStr ? `?${qStr}` : ""}`, "GET");
+};
+
+// ── Basatin Employee Location Mapping APIs ────────────────────────────
+export const addBasatinEmployeeLocationMappingRequest = async (data: {
+  employee_number: string;
+  cost_code: string;
+  from_date?: string | null;
+  to_date?: string | null;
+  last_changed_date?: string | null;
+  last_changed_time?: string | null;
+  active_flag?: boolean;
+}) => {
+  return apiRequest("/basatin-employee-location-mapping/add", "POST", data);
+};
+
+export const addBulkBasatinEmployeeLocationMappingRequest = async (data: {
+  items: Array<{
+    employee_number: string;
+    cost_code: string;
+    from_date?: string | null;
+    to_date?: string | null;
+    last_changed_date?: string | null;
+    last_changed_time?: string | null;
+    active_flag?: boolean;
+  }>;
+}) => {
+  return apiRequest("/basatin-employee-location-mapping/add-bulk", "POST", data);
+};
+
+export const editBasatinEmployeeLocationMappingRequest = async (data: {
+  mapping_id: number;
+  employee_number?: string;
+  cost_code?: string;
+  from_date?: string | null;
+  to_date?: string | null;
+  last_changed_date?: string | null;
+  last_changed_time?: string | null;
+  active_flag?: boolean;
+}) => {
+  const { mapping_id, ...payload } = data;
+  return apiRequest(`/basatin-employee-location-mapping/update/${mapping_id}`, "PUT", payload);
+};
+
+export const getBasatinEmployeeLocationMappingById = async (mapping_id: number) => {
+  return apiRequest(`/basatin-employee-location-mapping/get/${mapping_id}`, "GET");
+};
+
+export const deleteBasatinEmployeeLocationMappingRequest = async (mapping_id: number) => {
+  return apiRequest(`/basatin-employee-location-mapping/delete/${mapping_id}`, "DELETE");
+};
+
+export const deleteBulkBasatinEmployeeLocationMappingRequest = async (ids: number[]) => {
+  return apiRequest("/basatin-employee-location-mapping/delete-many", "DELETE", { ids });
+};
+
+export const getAllBasatinEmployeeLocationMappingUnpaginated = async (params?: {
+  search?: string;
+  employee_number?: string;
+  cost_code?: string;
+  active_flag?: boolean;
+}) => {
+  const query = new URLSearchParams();
+  if (params?.search) query.set("search", params.search);
+  if (params?.employee_number) query.set("employee_number", params.employee_number);
+  if (params?.cost_code) query.set("cost_code", params.cost_code);
+  if (params?.active_flag !== undefined) query.set("active_flag", String(params.active_flag));
+  const qStr = query.toString();
+  return apiRequest(`/basatin-employee-location-mapping${qStr ? `?${qStr}` : ""}`, "GET");
 };

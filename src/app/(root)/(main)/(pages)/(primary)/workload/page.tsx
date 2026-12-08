@@ -45,6 +45,12 @@ export default function Page() {
         sm.path === "pcp_location_master" ||
         sm.sub_module_name?.toLowerCase().includes("pcp location")
     );
+    const costCenterMappingSub = subModules.find(
+      (sm: any) =>
+        sm.path === "cost-center-mapping" ||
+        sm.path === "cost_center_mapping" ||
+        sm.sub_module_name?.toLowerCase().includes("cost center mapping")
+    );
 
     if (projLocSub && isSubAllowed(projLocSub)) {
       router.replace("/workload/project-location/");
@@ -54,6 +60,8 @@ export default function Page() {
       router.replace("/workload/cost-center-location/");
     } else if (pcpLocationSub && isSubAllowed(pcpLocationSub)) {
       router.replace("/workload/pcp-location-master/");
+    } else if (costCenterMappingSub && isSubAllowed(costCenterMappingSub)) {
+      router.replace("/workload/cost-center-mapping/");
     } else {
       const firstAllowed = subModules.find(isSubAllowed);
       if (firstAllowed) {

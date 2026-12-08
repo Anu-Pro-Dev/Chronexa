@@ -537,6 +537,11 @@ export default function LanguageProvider({
           path: "/workload/pcp-location-master/",
           value: "pcp_location_master",
         },
+        {
+          label: currentLanguageData.translations?.modules?.workload?.cost_center_mapping || "Cost Center Mapping",
+          path: "/workload/cost-center-mapping/",
+          value: "cost_center_mapping",
+        },
       ],
     };
 
