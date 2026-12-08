@@ -1730,7 +1730,6 @@ export const getAllPcpLocationMasterUnpaginated = async (params?: { is_active?: 
   return apiRequest(`/pcp-location-master${qStr ? `?${qStr}` : ""}`, "GET");
 };
 
-<<<<<<< HEAD
 // ── Basatin Employee Location Mapping APIs ────────────────────────────
 export const addBasatinEmployeeLocationMappingRequest = async (data: {
   employee_number: string;
@@ -1797,7 +1796,8 @@ export const getAllBasatinEmployeeLocationMappingUnpaginated = async (params?: {
   if (params?.active_flag !== undefined) query.set("active_flag", String(params.active_flag));
   const qStr = query.toString();
   return apiRequest(`/basatin-employee-location-mapping${qStr ? `?${qStr}` : ""}`, "GET");
-=======
+};
+
 export type SparkEmployeeLocationPayload = {
   EmployeeNumber: string;
   NameEng?: string | null;
@@ -1864,5 +1864,4 @@ export const deleteOpenLocationRequest = async (open_location_id: number) => {
 
 export const deleteBulkOpenLocationRequest = async (ids: number[]) => {
   return apiRequest("/open-location/delete", "DELETE", { ids });
->>>>>>> d58253ea9e23ffca0230bc80a1471f2834f405a8
 };

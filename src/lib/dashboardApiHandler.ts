@@ -127,12 +127,14 @@ export const getTeamReportAttendance = async (params: {
 export const exportTeamAttendance = async (
   kpi?: string,
   date?: string,
-  format?: 'xlsx' | 'json'
+  format?: 'xlsx' | 'json',
+  employeeId?: number
 ) => {
   const queryParams = new URLSearchParams();
   queryParams.append('kpi', kpi || 'all');
   if (date) queryParams.append('date', date);
   if (format) queryParams.append('format', format);
+  if (employeeId) queryParams.append('employee_id', String(employeeId));
 
   const query = queryParams.toString();
   return apiRequest(

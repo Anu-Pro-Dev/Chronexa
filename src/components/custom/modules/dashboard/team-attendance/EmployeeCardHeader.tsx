@@ -9,6 +9,7 @@ import { Calendar1Icon } from "@/src/icons/icons";
 import { cn } from "@/src/lib/utils";
 import { ExportButton } from "../export/ExportButton";
 import { exportTeamAttendance } from "@/src/lib/dashboardApiHandler";
+import { useDashboardStore } from "@/src/store/useDashboardStore";
 import toast from "react-hot-toast";
 
 export const EmployeeCardHeader = () => {
@@ -18,6 +19,7 @@ export const EmployeeCardHeader = () => {
   const setSelectedDate = useSelectedDate((s) => s.setDate);
   const [localDate, setLocalDate] = useState<Date>(selectedDate);
   const [open, setOpen] = useState(false);
+  const selectedTeamEmployee = useDashboardStore((s) => s.selectedTeamEmployee);
 
   useEffect(() => {
     setLocalDate(selectedDate);
@@ -37,7 +39,7 @@ export const EmployeeCardHeader = () => {
       const targetDate = localDate || selectedDate || new Date();
       const formattedDate = `${targetDate.getFullYear()}-${pad(targetDate.getMonth() + 1)}-${pad(targetDate.getDate())}`;
 
-      const blob = await exportTeamAttendance("all", formattedDate);
+      const blob = await exportTeamAttendance("all", formattedDate, undefined, selectedTeamEmployee?.employee_id);
       const filename = `Team_Attendance_all_${formattedDate}.xlsx`;
 
       const blobUrl = window.URL.createObjectURL(
@@ -62,29 +64,6 @@ export const EmployeeCardHeader = () => {
     }
   };
 
-<<<<<<< HEAD
-  const teamExportColumns: ExportColumn[] = [
-    { header: "Metric", key: "metric", width: 22 },
-    { header: "Value", key: "value", width: 14 },
-  ];
-
-  const teamExportData = teamAttendanceDetails
-    ? [
-        { metric: "Workforce", value: teamAttendanceDetails.Workforce ?? 0 },
-        { metric: "Managers", value: teamAttendanceDetails.ProjectManagers ?? 0 },
-        { metric: "Check-ins", value: teamAttendanceDetails.CheckInCount ?? 0 },
-        { metric: "Check-outs", value: teamAttendanceDetails.CheckOutCount ?? 0 },
-        { metric: "Approved Leaves", value: teamAttendanceDetails.ApprovedLeaves ?? 0 },
-        { metric: "Absent", value: teamAttendanceDetails.AbsentCount ?? 0 },
-        { metric: "Missed Check-in", value: teamAttendanceDetails.MissedCheckIn ?? 0 },
-        { metric: "Missed Check-out", value: teamAttendanceDetails.MissedCheckOut ?? 0 },
-        { metric: "Missing Hours", value: teamAttendanceDetails.MissingHours || "0:00" },
-        { metric: "Overtime", value: teamAttendanceDetails.Overtime || "0:00" },
-      ]
-    : [];
-
-=======
->>>>>>> d58253ea9e23ffca0230bc80a1471f2834f405a8
   return (
     <div className="flex flex-row justify-between p-4">
       <div className="flex gap-2 items-center">
