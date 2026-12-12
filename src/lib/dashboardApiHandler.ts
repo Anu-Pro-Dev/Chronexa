@@ -145,3 +145,25 @@ export const exportTeamAttendance = async (
     format === 'json' ? 'json' : 'blob'
   );
 };
+
+/**
+ * Leave requests of the logged-in manager's team that overlap a date range
+ * (GET /employeeLeave/team/all). Every status is returned: pending, approved
+ * and rejected. `page` is 1-based, as the endpoint expects.
+ */
+export const getTeamLeaves = async (params: {
+  from_date: string;
+  to_date: string;
+  employee_id?: number;
+  limit?: number;
+  page?: number;
+}) => {
+  const query = new URLSearchParams({
+    from_date: params.from_date,
+    to_date: params.to_date,
+    limit: String(params.limit ?? 200),
+    offset: String(params.page ?? 1),
+  });
+  if (params.employee_id) query.append('employee_id', String(params.employee_id));
+  return apiRequest(`/employeeLeave/team/all?${query.toString()}`, 'GET');
+};

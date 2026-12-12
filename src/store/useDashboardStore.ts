@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { apiRequest } from "@/src/lib/apiHandler";
+import toast from "react-hot-toast";
 import {
   getAttendanceDetails,
   getWorkSchedule,
@@ -12,6 +13,29 @@ import {
   getWeeklyViolationSummary,
   getWeeklyViolationDetail,
 } from "@/src/lib/dashboardApiHandler";
+
+/**
+ * The backend answers 403 when the employee picked in the Team Attendance
+ * filter is not in the caller's team (CHX-04 scope check). Show one message,
+ * clear the filter, and don't log it as an error.
+ */
+const handleTeamForbidden = (
+  err: unknown,
+  employeeId: number | undefined,
+  set: (partial: { selectedTeamEmployee: null; errorTeamDashboard: string }) => void
+): boolean => {
+  const ax = err as { response?: { status?: number; data?: { message?: string } } };
+  if (ax?.response?.status !== 403) return false;
+  const message =
+    ax.response?.data?.message ||
+    (employeeId
+      ? "You can only view employees in your team."
+      : "You don't have access to team attendance.");
+  toast.error(message, { id: "team-attendance-403" });
+  console.warn("Team attendance: access denied (403)", { employeeId, message });
+  if (employeeId) set({ selectedTeamEmployee: null, errorTeamDashboard: message });
+  return true;
+};
 
 export interface TeamEmployeeFilter {
   employee_id: number;
@@ -299,14 +323,15 @@ export const useDashboardStore = create<DashboardStore>()(
             }));
           }
         } catch (err) {
-          console.error(`Failed to fetch team attendance:`, err);
+          const forbidden = handleTeamForbidden(err, employeeId, set);
+          if (!forbidden) console.error(`Failed to fetch team attendance:`, err);
           set((state) => ({
-            teamAttendanceCache: {
-              ...state.teamAttendanceCache,
-              [cacheKey]: [],
-            },
+            // A 403 isn't cached: the filter is cleared and the team view reloads.
+            teamAttendanceCache: forbidden
+              ? state.teamAttendanceCache
+              : { ...state.teamAttendanceCache, [cacheKey]: [] },
             loadingTeamAttendance: false,
-            errorTeamDashboard: "Failed to fetch team attendance data",
+            ...(forbidden ? {} : { errorTeamDashboard: "Failed to fetch team attendance data" }),
           }));
         }
       },
@@ -342,7 +367,7 @@ export const useDashboardStore = create<DashboardStore>()(
             }));
           }
         } catch (err) {
-          console.error(`Failed to fetch team leave analytics for year ${year}:`, err);
+          if (!handleTeamForbidden(err, employeeId, set)) console.error(`Failed to fetch team leave analytics for year ${year}:`, err);
           set((state) => ({
             teamLeaveAnalyticsCache: {
               ...state.teamLeaveAnalyticsCache,
@@ -384,7 +409,7 @@ export const useDashboardStore = create<DashboardStore>()(
             }));
           }
         } catch (err) {
-          console.error(`Failed to fetch team violation analytics for year ${year}:`, err);
+          if (!handleTeamForbidden(err, employeeId, set)) console.error(`Failed to fetch team violation analytics for year ${year}:`, err);
           set((state) => ({
             teamViolationAnalyticsCache: {
               ...state.teamViolationAnalyticsCache,
@@ -427,7 +452,7 @@ export const useDashboardStore = create<DashboardStore>()(
             }));
           }
         } catch (err) {
-          console.error(`Failed to fetch weekly violation summary for ${cacheKey}:`, err);
+          if (!handleTeamForbidden(err, employeeId, set)) console.error(`Failed to fetch weekly violation summary for ${cacheKey}:`, err);
           set((state) => ({
             weeklyViolationCache: {
               ...state.weeklyViolationCache,

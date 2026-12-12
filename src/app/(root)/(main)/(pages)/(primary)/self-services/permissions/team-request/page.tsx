@@ -16,6 +16,7 @@ import { useLanguage } from "@/src/providers/LanguageProvider";
 import { useRouter } from "next/navigation";
 import { useFetchAllEntity } from "@/src/hooks/useFetchAllEntity";
 import { useAuthGuard } from "@/src/hooks/useAuthGuard";
+import { useTeamScope } from "@/src/hooks/useTeamScope";
 import { useDebounce } from "@/src/hooks/useDebounce";
 import { InlineLoading } from "@/src/app/loading";
 
@@ -49,8 +50,8 @@ export default function Page() {
 
   const offset = useMemo(() => currentPage, [currentPage]);
 
-  const isAdmin = userInfo?.role?.toLowerCase() === "admin";
-  const isManager = userInfo?.role?.toLowerCase() === "manager";
+  const { scope, canViewOthers } = useTeamScope();
+  const isAdmin = !isChecking && scope === "all";
 
   const options = useMemo(() => [
     { value: "all", label: "All" },
@@ -73,12 +74,9 @@ export default function Page() {
   // Fetch employees for the filter dropdown (admin: all, manager: their team only)
   const { data: employeesData, isLoading: isLoadingEmployees } = useFetchAllEntity(
     "employee",
-    isManager && !isAdmin && employeeId
-      ? { endpoint: `/employee/all?manager_id=${employeeId}` }
-      : {
-          searchParams: { limit: "1000" },
-          enabled: !!userInfo && isAdmin,
-        }
+    scope === "team"
+      ? { searchParams: { limit: "1000", manager_ids: String(employeeId ?? "") }, enabled: !isChecking && !!employeeId }
+      : { searchParams: { limit: "1000" }, enabled: !!userInfo && !isChecking && canViewOthers }
   );
 
   const getEmployeesData = useCallback(() => {
@@ -149,38 +147,44 @@ export default function Page() {
     ]);
   }, [language, t]);
 
-  // Role-based API routing:
-  //   admin   → GET /employeeShortPermission/all          (full org visibility)
-  //   manager → GET /employeeShortPermission/team/all     (their direct reports only)
-  //   other   → GET /employeeShortPermission/all scoped to own employeeId (safe fallback)
+  // Scope-based API routing (see useTeamScope). Param names differ:
+  //   /all      → status, from_date, to_date, employee_number (no search / employee_id)
+  //   /team/all → pending, from_date, to_date, search, employeeId
   const apiConfig = useMemo(() => {
-    const userRole = userInfo?.role?.toLowerCase();
-
-    const commonParams = {
+    const base = {
       limit: String(rowsPerPage),
       offset: String(offset),
-      ...(selectedOption && selectedOption !== "all" && { status: selectedOption }),
       ...(fromDate && { from_date: formatDateForAPI(fromDate) }),
       ...(toDate && { to_date: formatDateForAPI(toDate) }),
-      ...(debouncedSearchValue && { search: debouncedSearchValue }),
-      ...(debouncedEmployeeFilter && { employee_id: debouncedEmployeeFilter }),
     };
 
-    if (userRole === "admin") {
-      return { endpoint: "/employeeShortPermission/all", searchParams: commonParams };
-    } else if (userRole === "manager") {
-      return { endpoint: "/employeeShortPermission/team/all", searchParams: commonParams };
-    } else {
+    if (scope === "team") {
       return {
-        endpoint: "/employeeShortPermission/all",
+        endpoint: "/employeeShortPermission/team/all",
         searchParams: {
-          ...commonParams,
-          ...(employeeId && { employee_id: String(employeeId) }),
+          ...base,
+          ...(selectedOption === "0" && { pending: "true" }),
+          ...(debouncedSearchValue && { search: debouncedSearchValue }),
+          ...(debouncedEmployeeFilter && { employeeId: debouncedEmployeeFilter }),
         },
       };
     }
+
+    const empNo = scope === "self"
+      ? (userInfo?.employeenumber ? String(userInfo.employeenumber) : "")
+      : (getEmployeesData().find((e: any) => String(e.employee_id) === debouncedEmployeeFilter)?.emp_no ?? "");
+    return {
+      endpoint: "/employeeShortPermission/all",
+      searchParams: {
+        ...base,
+        ...(selectedOption && selectedOption !== "all" && { status: selectedOption }),
+        ...(empNo && { employee_number: String(empNo) }),
+      },
+    };
   }, [
-    userInfo?.role,
+    scope,
+    userInfo?.employeenumber,
+    getEmployeesData,
     rowsPerPage,
     offset,
     selectedOption,
@@ -188,7 +192,6 @@ export default function Page() {
     toDate,
     debouncedSearchValue,
     debouncedEmployeeFilter,
-    employeeId,
     formatDateForAPI,
   ]);
 
@@ -196,7 +199,7 @@ export default function Page() {
     "employeeShortPermission",
     {
       searchParams: apiConfig.searchParams,
-      enabled: !!employeeId && isAuthenticated && !isChecking && !!userInfo?.role,
+      enabled: !!employeeId && isAuthenticated && !isChecking,
       endpoint: apiConfig.endpoint,
     }
   );
@@ -409,7 +412,7 @@ export default function Page() {
         </div>
 
         {/* Employee filter — admin and manager only */}
-        {(isAdmin || isManager) && (
+        {canViewOthers && (
           <div>
             <Popover open={popoverStates.employeeFilter} onOpenChange={(open) => setPopoverStates(prev => ({ ...prev, employeeFilter: open }))}>
               <PopoverTrigger asChild>

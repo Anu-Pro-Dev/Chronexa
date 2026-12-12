@@ -16,6 +16,7 @@ import { useLanguage } from "@/src/providers/LanguageProvider";
 import { useRouter } from "next/navigation";
 import { useFetchAllEntity } from "@/src/hooks/useFetchAllEntity";
 import { useAuthGuard } from "@/src/hooks/useAuthGuard";
+import { useTeamScope } from "@/src/hooks/useTeamScope";
 import { useDebounce } from "@/src/hooks/useDebounce";
 import { InlineLoading } from "@/src/app/loading";
 import { downloadUploadedFile } from "@/src/lib/apiHandler";
@@ -56,8 +57,8 @@ export default function Page() {
   // Defer role resolution until the auth store has finished initializing.
   // Evaluating roles while isChecking=true causes a hydration mismatch because
   // userInfo is null on the server but populated on the client.
-  const isAdmin = !isChecking && userInfo?.role?.toLowerCase() === "admin";
-  const isManager = !isChecking && userInfo?.role?.toLowerCase() === "manager";
+  const { scope, canViewOthers } = useTeamScope();
+  const isAdmin = !isChecking && scope === "all";
 
   const options = useMemo(() => [
     { value: "all", label: "All" },
@@ -82,22 +83,13 @@ export default function Page() {
     return new Date(dateString).toISOString().split('T')[0];
   }, []);
 
-  // Fetch employees for the filter dropdown (admin: all, manager: their team only)
-  // Keep options shape stable across renders to avoid React Query key instability.
-  const employeeFetchOptions = useMemo(() => {
-    const isReady = !!userInfo?.role && !isChecking;
-    if (isManager && !isAdmin && employeeId) {
-      return {
-        endpoint: `/employee/all?manager_id=${employeeId}`,
-        enabled: isReady,
-      };
-    }
-    return {
-      endpoint: `/employee/all`,
-      searchParams: { limit: "1000" },
-      enabled: isReady && isAdmin,
-    };
-  }, [isManager, isAdmin, employeeId, userInfo?.role, isChecking]);
+  // Employee dropdown follows the same scope as the list (manager_ids = whole
+  // reporting chain; all/org = org-scoped list from the backend).
+  const employeeFetchOptions = useMemo((): { endpoint?: string; searchParams: Record<string, string>; enabled: boolean } => (
+    scope === "team"
+      ? { searchParams: { limit: "1000", manager_ids: String(employeeId ?? "") }, enabled: !isChecking && !!employeeId }
+      : { endpoint: `/employee/all`, searchParams: { limit: "1000" }, enabled: !isChecking && canViewOthers }
+  ), [scope, employeeId, isChecking, canViewOthers]);
 
   const { data: employeesData, isLoading: isLoadingEmployees } = useFetchAllEntity(
     "employee",
@@ -205,40 +197,43 @@ export default function Page() {
     ] as { field: string; headerName: string; cellRenderer?: (data: any) => any }[]
   ), [t, AttachmentCellRenderer]);
 
-  // Role-based API routing:
-  //   admin   → GET /employeeLeave/all          (full org visibility)
-  //   manager → GET /employeeLeave/team/all     (their direct reports only)
-  //   other   → GET /employeeLeave/all scoped to own employeeId (safe fallback)
+  // Scope-based API routing (see useTeamScope):
+  //   all/org → GET /employeeLeave/all       (backend limits to the token's orgs)
+  //   team    → GET /employeeLeave/team/all  (reads search, employee_id, from/to, pending only)
+  //   self    → GET /employeeLeave/all pinned to own employee_id
   const apiConfig = useMemo(() => {
-    const userRole = userInfo?.role?.toLowerCase();
-
-    const commonParams = {
+    const base = {
       limit: String(rowsPerPage),
       offset: String(offset),
       include: 'employee_master,leave_types',
-      ...(selectedOption && selectedOption !== "all" && { leave_status: selectedOption }),
       ...(fromDate && { from_date: formatDateForAPI(fromDate) }),
       ...(toDate && { to_date: formatDateForAPI(toDate) }),
       ...(debouncedSearchValue && { search: debouncedSearchValue }),
-      ...(debouncedEmployeeFilter && { employee_id: debouncedEmployeeFilter }),
-      ...(debouncedLeaveTypeFilter && { leave_type_id: debouncedLeaveTypeFilter }),
     };
 
-    if (userRole === "admin") {
-      return { endpoint: "/employeeLeave/all", searchParams: commonParams };
-    } else if (userRole === "manager") {
-      return { endpoint: "/employeeLeave/team/all", searchParams: commonParams };
-    } else {
+    if (scope === "team") {
       return {
-        endpoint: "/employeeLeave/all",
+        endpoint: "/employeeLeave/team/all",
         searchParams: {
-          ...commonParams,
-          ...(employeeId && { employee_id: String(employeeId) }),
+          ...base,
+          ...(selectedOption === "0" && { pending: "true" }),
+          ...(debouncedEmployeeFilter && { employee_id: debouncedEmployeeFilter }),
         },
       };
     }
+
+    const employeeParam = scope === "self" ? (employeeId ? String(employeeId) : "") : debouncedEmployeeFilter;
+    return {
+      endpoint: "/employeeLeave/all",
+      searchParams: {
+        ...base,
+        ...(selectedOption && selectedOption !== "all" && { leave_status: selectedOption }),
+        ...(employeeParam && { employee_id: employeeParam }),
+        ...(debouncedLeaveTypeFilter && { leave_type_id: debouncedLeaveTypeFilter }),
+      },
+    };
   }, [
-    userInfo?.role,
+    scope,
     rowsPerPage,
     offset,
     selectedOption,
@@ -255,7 +250,7 @@ export default function Page() {
     "employeeLeave",
     {
       searchParams: apiConfig.searchParams,
-      enabled: !!employeeId && isAuthenticated && !isChecking && !!userInfo?.role,
+      enabled: !!employeeId && isAuthenticated && !isChecking,
       endpoint: apiConfig.endpoint,
     }
   );
@@ -465,7 +460,7 @@ export default function Page() {
         </div>
 
         {/* Employee filter — admin and manager only */}
-        {(isAdmin || isManager) && (
+        {canViewOthers && (
           <div>
             <Popover open={popoverStates.employeeFilter} onOpenChange={(open) => setPopoverStates(prev => ({ ...prev, employeeFilter: open }))}>
               <PopoverTrigger asChild>

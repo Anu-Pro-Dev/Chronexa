@@ -841,6 +841,7 @@
         "device_no": "رقم الجهاز",
         "device_name": "اسم الجهاز",
         "device_status": "حالة الجهاز",
+        "device_monitoring": "مراقبة الأجهزة",
         "placeholder_device_no": "أدخل رقم الجهاز",
         "placeholder_device_name": "أدخل اسم الجهاز"
       },
@@ -960,6 +961,7 @@
         "db_settings": "إعدادات قاعدة البيانات",
         "email_settings": "إعدادات البريد الإلكتروني",
         "app_settings": "إعدادات التطبيق",
+        "audit_log": "سجل التدقيق",
         "database": "قاعدة البيانات",
         "database_name": "اسم قاعدة البيانات",
         "host": "المضيف",

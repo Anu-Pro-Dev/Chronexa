@@ -7,6 +7,7 @@ import ViolationsCard from './ViolationsCard';
 import WeeklyViolationSummary from './WeeklyViolationSummary';
 import TeamReportCard from './TeamReportCard';
 import TeamEmployeeFilterBar from './TeamEmployeeFilterBar';
+import TeamLeaveWidget from './TeamLeaveWidget';
 
 function TeamAttendancePage() {
     return (
@@ -27,6 +28,9 @@ function TeamAttendancePage() {
                     <WeeklyViolationSummary />
                     <LeaveAnalyticsCard />
                 </div>
+
+                {/* Team Leave: who is off, when, and request status (CHX-07) */}
+                <TeamLeaveWidget />
 
                 {/* Violations Section */}
                 <div className="widget-group-3 flex justify-between gap-4">

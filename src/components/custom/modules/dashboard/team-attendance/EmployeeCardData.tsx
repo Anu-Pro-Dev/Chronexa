@@ -7,6 +7,8 @@ import {
 } from "@/src/icons/icons";
 import { MissedInIcon, MissedOutIcon } from "@/src/icons/icons";
 import { useTeamAttendanceData } from "./TeamAttendanceDataProvider";
+import { useSelectedDate } from "@/src/store/useSelectedDate";
+import TeamKpiDetailModal, { type TeamKpiKey } from "./TeamKpiDetailModal";
 
 const formatValue = (v: any): number =>
   v === null || v === undefined ? 0 : typeof v === "string" ? Number(v) || 0 : Number(v);
@@ -60,6 +62,7 @@ function KpiCard({
   progress,
   color,
   icon,
+  onClick,
 }: {
   label: string;
   value: number | string;
@@ -67,10 +70,21 @@ function KpiCard({
   progress: number;
   color: string;
   icon: React.ReactNode;
+  onClick?: () => void;
 }) {
   return (
     <div
-      className="bg-accent rounded-[10px] shadow-card p-4 flex flex-col gap-2 select-none transition-all duration-200 hover:ring-2 hover:ring-offset-1 hover:brightness-95 hover:scale-[1.02] hover:shadow-popup active:scale-[0.98]"
+      role={onClick ? "button" : undefined}
+      tabIndex={onClick ? 0 : undefined}
+      aria-label={onClick ? `${label}: ${value}. Show records` : undefined}
+      onClick={onClick}
+      onKeyDown={(e) => {
+        if (onClick && (e.key === "Enter" || e.key === " ")) {
+          e.preventDefault();
+          onClick();
+        }
+      }}
+      className={`bg-accent rounded-[10px] shadow-card p-4 flex flex-col gap-2 select-none transition-all duration-200 hover:ring-2 hover:ring-offset-1 hover:brightness-95 hover:scale-[1.02] hover:shadow-popup active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-1 ${onClick ? "cursor-pointer" : ""}`}
       style={{ "--tw-ring-color": color } as React.CSSProperties}
     >
       <div className="flex items-start justify-between gap-2">
@@ -112,6 +126,8 @@ export default function EmployeeCardData() {
   const { translations } = useLanguage();
   const t = translations?.modules?.dashboard || {};
   const { teamAttendanceDetails, loading } = useTeamAttendanceData();
+  const selectedDate = useSelectedDate((s) => s.date);
+  const [openKpi, setOpenKpi] = React.useState<TeamKpiKey | null>(null);
 
   const hasData = !!teamAttendanceDetails && !loading;
   const d = teamAttendanceDetails || {};
@@ -140,6 +156,7 @@ export default function EmployeeCardData() {
 
   const cards = [
     {
+      kpi: "workforce" as TeamKpiKey,
       label: t?.workforce || "WORKFORCE",
       value: animated.Workforce,
       subLabel: "total employees",
@@ -148,6 +165,7 @@ export default function EmployeeCardData() {
       icon: <EmployeesIcon />,
     },
     {
+      kpi: "managers" as TeamKpiKey,
       label: t?.project_managers || "MANAGERS",
       value: animated.ProjectManagers,
       subLabel: "total managers",
@@ -156,6 +174,7 @@ export default function EmployeeCardData() {
       icon: <ManagerIcon color="#7D3FFF" />,
     },
     {
+      kpi: "checkedin" as TeamKpiKey,
       label: t?.check_in || "CHECK-INS",
       value: animated.CheckInCount,
       subLabel: `of ${total} employees`,
@@ -164,6 +183,7 @@ export default function EmployeeCardData() {
       icon: <PunchInIcon color="#1DAA61" className="w-5 h-5"/>,
     },
     {
+      kpi: "checkedout" as TeamKpiKey,
       label: t?.check_out || "CHECK-OUTS",
       value: animated.CheckOutCount,
       subLabel: "completed today",
@@ -172,6 +192,7 @@ export default function EmployeeCardData() {
       icon: <PunchOutIcon color="#FF6B2D" className="w-5 h-5"/>,
     },
     {
+      kpi: "leaves" as TeamKpiKey,
       label: t?.approved_leaves || "ON LEAVE",
       value: animated.ApprovedLeaves,
       subLabel: "approved absences",
@@ -180,6 +201,7 @@ export default function EmployeeCardData() {
       icon: <LeaveTakenIcon />,
     },
     {
+      kpi: "absent" as TeamKpiKey,
       label: t?.absent || "ABSENT",
       value: animated.AbsentCount,
       subLabel: "not at work today",
@@ -188,6 +210,7 @@ export default function EmployeeCardData() {
       icon: <AbsentIcon color="#DA153E" className="w-5 h-5"/>,
     },
     {
+      kpi: "missedin" as TeamKpiKey,
       label: t?.missed_check_in || "MISSED CHECK-IN",
       value: animated.MissedCheckIn,
       subLabel: "missed punch in",
@@ -196,6 +219,7 @@ export default function EmployeeCardData() {
       icon: MissedInIcon("#E6107C"),
     },
     {
+      kpi: "missedout" as TeamKpiKey,
       label: t?.missed_check_out || "MISSED CHECK-OUT",
       value: animated.MissedCheckOut,
       subLabel: "missed punch out",
@@ -204,6 +228,7 @@ export default function EmployeeCardData() {
       icon: MissedOutIcon("#0EA5E9"),
     },
     {
+      kpi: "missedhrs" as TeamKpiKey,
       label: t?.missing_hours || "MISSING HOURS",
       value: `${animated.MissingHours} hrs`,
       subLabel: "unaccounted hours",
@@ -212,6 +237,7 @@ export default function EmployeeCardData() {
       icon: <ViolationIcon color="#E67E22" />,
     },
     {
+      kpi: "overtime" as TeamKpiKey,
       label: t?.overtimee || "OVERTIME",
       value: `${animated.Overtime} hrs`,
       subLabel: "extra hours",
@@ -220,6 +246,8 @@ export default function EmployeeCardData() {
       icon: <ClockIcon color="#10B981" className="w-5 h-5" />,
     },
   ];
+
+  const activeCard = openKpi ? cards.find((c) => c.kpi === openKpi) ?? null : null;
 
   if (loading && !teamAttendanceDetails) {
     return (
@@ -244,10 +272,23 @@ export default function EmployeeCardData() {
   return (
     <div className="p-4 pt-0">
       <div className="grid grid-cols-5 gap-3">
-        {cards.map((card) => (
-          <KpiCard key={card.label} {...card} />
+        {cards.map(({ kpi, ...card }) => (
+          <KpiCard key={kpi} {...card} onClick={() => setOpenKpi(kpi)} />
         ))}
       </div>
+
+      {activeCard && (
+        <TeamKpiDetailModal
+          open={!!activeCard}
+          onOpenChange={(o) => { if (!o) setOpenKpi(null); }}
+          kpi={activeCard.kpi}
+          label={activeCard.label}
+          color={activeCard.color}
+          icon={activeCard.icon}
+          tileValue={activeCard.value}
+          date={selectedDate}
+        />
+      )}
     </div>
   );
 }

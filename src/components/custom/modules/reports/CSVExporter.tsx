@@ -2,15 +2,7 @@ import { format } from "date-fns";
 import Papa from "papaparse";
 import { getAuthToken } from "@/src/utils/authToken";
 import { DEFAULT_API_URL } from "@/src/utils/constants";
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Policy constants — kept in step with ExcelExporter and the backend cron job
-// (jobs/dailyAttendanceReportExcelJob). Change all three together.
-// ─────────────────────────────────────────────────────────────────────────────
-const LATE_CHECKIN_HOUR = 8;
-const LATE_CHECKIN_MINUTE = 30;
-const EARLY_CHECKOUT_HOUR = 17;
-const EARLY_CHECKOUT_MINUTE = 30;
+import { getMinutesLate, getMinutesEarly } from "./attendanceTiming";
 
 /**
  * Employee type ids as they exist in sp_employee_daily_report:
@@ -39,30 +31,6 @@ const HEADER_OVERRIDES: Record<string, string> = {
   LocationIn: "Location In / Device In",
   LocationOut: "Location Out / Device Out",
 };
-
-function parseTimeHM(value: any): { h: number; m: number } | null {
-  if (!value) return null;
-  const s = String(value).trim();
-  const m = s.match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
-  if (m) return { h: +m[1], m: +m[2] };
-  const d = new Date(s);
-  if (!isNaN(d.getTime())) return { h: d.getHours(), m: d.getMinutes() };
-  return null;
-}
-
-function getMinutesLate(punchIn: any): number {
-  const t = parseTimeHM(punchIn);
-  if (!t) return 0;
-  const diff = (t.h * 60 + t.m) - (LATE_CHECKIN_HOUR * 60 + LATE_CHECKIN_MINUTE);
-  return diff > 0 ? diff : 0;
-}
-
-function getMinutesEarly(punchOut: any): number {
-  const t = parseTimeHM(punchOut);
-  if (!t) return 0;
-  const diff = (EARLY_CHECKOUT_HOUR * 60 + EARLY_CHECKOUT_MINUTE) - (t.h * 60 + t.m);
-  return diff > 0 ? diff : 0;
-}
 
 function formatMinutesToHHMM(minutes: number): string {
   const h = Math.floor(minutes / 60);
@@ -149,11 +117,11 @@ export class CSVExporter {
     // showing 00:00 made absent employees look present.
     if (header === 'LateCheckIn') {
       if (!isProfessional(row) || !row.PunchIn) return '';
-      return formatMinutesToHHMM(getMinutesLate(row.PunchIn));
+      return formatMinutesToHHMM(getMinutesLate(row));
     }
     if (header === 'EarlyCheckOut') {
       if (!isProfessional(row) || !row.PunchOut) return '';
-      return formatMinutesToHHMM(getMinutesEarly(row.PunchOut));
+      return formatMinutesToHHMM(getMinutesEarly(row));
     }
 
     // Location column also carries the punch device: "Location / Device",

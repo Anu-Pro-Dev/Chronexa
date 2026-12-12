@@ -417,6 +417,11 @@ export default function LanguageProvider({
           path: "/devices/device-status/",
           value: "devices",
         },
+        {
+          label: currentLanguageData.translations?.modules?.devices?.device_monitoring || "Device Monitoring",
+          path: "/devices/device-monitoring/",
+          value: "device_monitoring",
+        },
       ],
     };
 
@@ -468,6 +473,11 @@ export default function LanguageProvider({
           label: currentLanguageData.translations?.modules?.settings?.app_settings || "App Settings",
           path: "/settings/app-settings/",
           value: "app_settings",
+        },
+        {
+          label: currentLanguageData.translations?.modules?.settings?.audit_log || "Audit Log",
+          path: "/settings/audit-log/",
+          value: "audit_log",
         },
       ],
     };

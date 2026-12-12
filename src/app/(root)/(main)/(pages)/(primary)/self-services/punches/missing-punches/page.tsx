@@ -16,6 +16,7 @@ import { useFetchAllEntity } from "@/src/hooks/useFetchAllEntity";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import { useAuthGuard } from "@/src/hooks/useAuthGuard";
+import { useTeamScope } from "@/src/hooks/useTeamScope";
 import { usePrivileges } from "@/src/providers/PrivilegeProvider";
 import { useDebounce } from "@/src/hooks/useDebounce";
 import MissingPunchModal from "@/src/components/custom/modules/self-services/MissingPunchModal";
@@ -42,6 +43,7 @@ export default function Page() {
   const PCP_PARENT_ORG_IDS = [2, 4, 6, 7];
   const isPCPOrg = orgId === 25 || (parentOrgId && PCP_PARENT_ORG_IDS.includes(Number(parentOrgId)));
 
+  const { scope } = useTeamScope();
   const isManager =
     userInfo?.manager_flag === true ||
     userInfo?.manager_flag === 1 ||
@@ -198,52 +200,35 @@ export default function Page() {
     return departmentsData.data.filter((item: any) => item.department_id);
   }, [departmentsData]);
 
+  // Scope-based routing (useTeamScope). Previously any role other than
+  // "admin"/"manager"/"employee" fell through to an unfiltered /all call.
   const { apiEndpoint, searchParams } = useMemo(() => {
-    const role = (authUserRole || userInfo?.role || "").toLowerCase();
-
     const commonParams = {
       limit: String(rowsPerPage),
       offset: String(offset),
-      ...(debouncedSearchValue && { search: debouncedSearchValue }),
       ...(fromDate && { from_date: formatDateForAPI(fromDate) }),
       ...(toDate && { to_date: formatDateForAPI(toDate) }),
-      ...(selectedDepartment && { department_id: selectedDepartment }),
       ...(selectedStatus && { status: selectedStatus }),
     };
 
-    if (role === "admin") {
-      return {
-        apiEndpoint: "/missingMovement/all",
-        searchParams: {
-          ...commonParams,
-        },
-      };
-    } else if (role === "manager") {
-      return {
-        apiEndpoint: "/missingMovement/team/all",
-        searchParams: {
-          ...commonParams,
-        },
-      };
-    } else if (role === "employee") {
-      return {
-        apiEndpoint: "/missingMovement/all",
-        searchParams: {
-          ...commonParams,
-          ...(employeeId && { employeeId: String(employeeId) }),
-        },
-      };
+    if (scope === "team") {
+      // /team/all ignores search, department and employee filters.
+      return { apiEndpoint: "/missingMovement/team/all", searchParams: commonParams };
     }
-    else {
-      return {
-        apiEndpoint: "/missingMovement/all",
-        searchParams: {
-          ...commonParams,
-        },
-      };
-    }
+
+    return {
+      apiEndpoint: "/missingMovement/all",
+      searchParams: {
+        ...commonParams,
+        ...(debouncedSearchValue && { search: debouncedSearchValue }),
+        ...(selectedDepartment && { department_id: selectedDepartment }),
+        ...(scope === "self"
+          ? (employeeId ? { employeeId: String(employeeId) } : {})
+          : (debouncedEmployeeFilter ? { employeeId: debouncedEmployeeFilter } : {})),
+      },
+    };
   }, [
-    authUserRole, userInfo?.role,
+    scope,
     employeeId,
     rowsPerPage,
     offset,

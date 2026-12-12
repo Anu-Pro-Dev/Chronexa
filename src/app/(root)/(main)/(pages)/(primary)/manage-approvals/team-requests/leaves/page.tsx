@@ -16,6 +16,7 @@ import { useLanguage } from "@/src/providers/LanguageProvider";
 import { useRouter } from "next/navigation";
 import { useFetchAllEntity } from "@/src/hooks/useFetchAllEntity";
 import { useAuthGuard } from "@/src/hooks/useAuthGuard";
+import { useTeamScope } from "@/src/hooks/useTeamScope";
 import { useDebounce } from "@/src/hooks/useDebounce";
 import { approveLeaveRequest, downloadUploadedFile } from "@/src/lib/apiHandler";
 import { InlineLoading } from "@/src/app/loading";
@@ -60,19 +61,15 @@ export default function Page() {
     return currentPage;
   }, [currentPage]);
 
-  const isAdmin = useMemo(() => {
-    const role = (userInfo?.role ?? "").toUpperCase();
-    if (role) {
-      return role === "ADMIN" || role === "admin" || role === "Admin";
-    }
-    return userInfo?.roleId === 1;
-  }, [userInfo]);
+  // Endpoint follows the role's data scope (useTeamScope), not its name, so
+  // roles like "AC Super Admin" get their organizations instead of nothing.
+  const { usesOrgEndpoints } = useTeamScope();
 
   const endpoint = useMemo(() => {
-    return isAdmin
+    return usesOrgEndpoints
       ? `/employeeLeave/all`
       : `/employeeLeave/team/all`;
-  }, [isAdmin]);
+  }, [usesOrgEndpoints]);
   // ───────────────────────────────────────────────────────────────────────────
 
   const getEmployeeDisplayInfo = useCallback((leave: any, language: string = 'en') => {
@@ -181,6 +178,8 @@ export default function Page() {
     {
       searchParams: {
         pending: "true",
+        // /all ignores `pending`; it filters on leave_status
+        ...(usesOrgEndpoints && { leave_status: "0" }),
         limit: String(rowsPerPage),
         offset: String(offset),
         ...(fromDate && { from_date: formatDateForAPI(fromDate) }),
@@ -190,7 +189,7 @@ export default function Page() {
         ...(debouncedLeaveTypeFilter && { leave_type_id: debouncedLeaveTypeFilter }),
       },
       enabled: !!employeeId && isAuthenticated && !isChecking,
-      endpoint, // ← now dynamic based on isAdmin
+      endpoint,
     }
   );
 

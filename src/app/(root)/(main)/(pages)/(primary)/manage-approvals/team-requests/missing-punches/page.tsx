@@ -14,6 +14,7 @@ import { useLanguage } from "@/src/providers/LanguageProvider";
 import { useRouter } from "next/navigation";
 import { useFetchAllEntity } from "@/src/hooks/useFetchAllEntity";
 import { useAuthGuard } from "@/src/hooks/useAuthGuard";
+import { useTeamScope } from "@/src/hooks/useTeamScope";
 import { useDebounce } from "@/src/hooks/useDebounce";
 import { approveManualTransaction, rejectManualTransaction, downloadUploadedFile } from "@/src/lib/apiHandler";
 import { InlineLoading } from "@/src/app/loading";
@@ -58,19 +59,15 @@ export default function Page() {
     return currentPage;
   }, [currentPage]);
 
-  const isAdmin = useMemo(() => {
-    const role = (userInfo?.role ?? "").toUpperCase();
-    if (role) {
-      return role === "ADMIN" || role === "admin" || role === "Admin";
-    }
-    return userInfo?.roleId === 1;
-  }, [userInfo]);
+  // Endpoint follows the role's data scope (useTeamScope), not its name, so
+  // roles like "AC Super Admin" get their organizations instead of nothing.
+  const { usesOrgEndpoints } = useTeamScope();
 
   const endpoint = useMemo(() => {
-    return isAdmin
+    return usesOrgEndpoints
       ? `/employeeManualTransaction/all`
       : `/employeeManualTransaction/team/all`;
-  }, [isAdmin]);
+  }, [usesOrgEndpoints]);
 
   const getEmployeeDisplayInfo = useCallback((transaction: any) => {
     const employeeMaster =

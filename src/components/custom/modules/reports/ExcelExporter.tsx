@@ -1,5 +1,6 @@
 import { format } from "date-fns";
 import { apiRequest } from "@/src/lib/apiHandler";
+import { getMinutesLate, getMinutesEarly, countUniqueEmployees } from "./attendanceTiming";
 
 export interface ExcelExporterProps {
   formValues: any;
@@ -8,15 +9,6 @@ export interface ExcelExporterProps {
   onProgress?: (current: number, total: number, phase: string) => void;
   showToast: (type: 'success' | 'error', messageKey: string, params?: Record<string, any>) => void;
 }
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Policy constants — kept in step with the backend cron job
-// (jobs/dailyAttendanceReportExcelJob). Change both together.
-// ─────────────────────────────────────────────────────────────────────────────
-const LATE_CHECKIN_HOUR = 8;
-const LATE_CHECKIN_MINUTE = 30;
-const EARLY_CHECKOUT_HOUR = 17;
-const EARLY_CHECKOUT_MINUTE = 30;
 
 /**
  * Employee type ids as they exist in sp_employee_daily_report:
@@ -48,30 +40,6 @@ const COLOR = {
 // ─────────────────────────────────────────────────────────────────────────────
 // Time helpers (ported from the job)
 // ─────────────────────────────────────────────────────────────────────────────
-
-function parseTimeHM(value: any): { h: number; m: number } | null {
-  if (!value) return null;
-  const s = String(value).trim();
-  const m = s.match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
-  if (m) return { h: +m[1], m: +m[2] };
-  const d = new Date(s);
-  if (!isNaN(d.getTime())) return { h: d.getHours(), m: d.getMinutes() };
-  return null;
-}
-
-function getMinutesLate(punchIn: any): number {
-  const t = parseTimeHM(punchIn);
-  if (!t) return 0;
-  const diff = (t.h * 60 + t.m) - (LATE_CHECKIN_HOUR * 60 + LATE_CHECKIN_MINUTE);
-  return diff > 0 ? diff : 0;
-}
-
-function getMinutesEarly(punchOut: any): number {
-  const t = parseTimeHM(punchOut);
-  if (!t) return 0;
-  const diff = (EARLY_CHECKOUT_HOUR * 60 + EARLY_CHECKOUT_MINUTE) - (t.h * 60 + t.m);
-  return diff > 0 ? diff : 0;
-}
 
 function formatMinutesToHHMM(minutes: number): string {
   const h = Math.floor(minutes / 60);
@@ -203,8 +171,8 @@ function computeJobSummary(rows: any[]): Summary {
     else unaccounted++;
 
     if (isProfessional(r)) {
-      if (getMinutesLate(r.PunchIn) > 0) late++;
-      if (getMinutesEarly(r.PunchOut) > 0) early++;
+      if (getMinutesLate(r) > 0) late++;
+      if (getMinutesEarly(r) > 0) early++;
     }
 
     if (String(r.MissedPunch ?? "").trim() !== "") missed++;
@@ -213,7 +181,7 @@ function computeJobSummary(rows: any[]): Summary {
   }
 
   return {
-    totalEmployees: rows.length,
+    totalEmployees: countUniqueEmployees(rows),
     present,
     absent,
     leave,
@@ -328,11 +296,11 @@ export class ExcelExporter {
     // showing 00:00 made absent employees look present.
     if (header === 'LateCheckIn') {
       if (!isProfessional(row) || !row.PunchIn) return '';
-      return formatMinutesToHHMM(getMinutesLate(row.PunchIn));
+      return formatMinutesToHHMM(getMinutesLate(row));
     }
     if (header === 'EarlyCheckOut') {
       if (!isProfessional(row) || !row.PunchOut) return '';
-      return formatMinutesToHHMM(getMinutesEarly(row.PunchOut));
+      return formatMinutesToHHMM(getMinutesEarly(row));
     }
 
     // Location In/Out read ONLY the LocationIn/LocationOut keys. The previous

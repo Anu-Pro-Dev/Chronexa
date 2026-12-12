@@ -83,25 +83,27 @@ export default function LeaveAnalyticsCard() {
     return [...new Set(leaveAnalytics.map(e => e.employeeid))];
   }, [leaveAnalytics]);
 
+  // CHX-02 counting basis (agreed with Get_Team_Attendance @Section='leaves'):
+  //   * Leaves  = approved leave days. The procedure already de-duplicates
+  //     overlapping requests and skips public holidays / week-offs.
+  //   * Absences are NOT leave. They are reported separately (AbsentCount).
+  //   * Average per employee divides by the whole team headcount, not only
+  //     by the employees who happened to take leave.
   const chartData = useMemo(() => {
     const data = monthNames.map((month, index) => {
       const monthData = leaveAnalytics.filter(item => item.LVMonth === index + 1);
 
-      const totalLeaves = monthData.reduce(
-        (sum, item) => sum + item.LeaveCount + item.AbsentCount,
-        0
-      );
-
-      const employeesOnLeave = monthData.filter(
-        item => item.LeaveCount + item.AbsentCount > 0
-      ).length;
+      const totalLeaves = monthData.reduce((sum, item) => sum + (Number(item.LeaveCount) || 0), 0);
+      const absentDays = monthData.reduce((sum, item) => sum + (Number(item.AbsentCount) || 0), 0);
+      const onLeave = monthData.filter(item => Number(item.LeaveCount) > 0);
 
       return {
         month,
         totalLeaves,
-        employeesOnLeave,
-        avgPerEmployee: employeesOnLeave > 0 ? totalLeaves / employeesOnLeave : 0,
-        details: monthData.filter(item => item.LeaveCount + item.AbsentCount > 0),
+        absentDays,
+        employeesOnLeave: onLeave.length,
+        avgPerEmployee: onLeave.length > 0 ? totalLeaves / onLeave.length : 0,
+        details: onLeave,
       };
     });
 
@@ -135,26 +137,24 @@ export default function LeaveAnalyticsCard() {
 
   const summaryStats = useMemo(() => {
     const totalYearLeaves = chartData.reduce((sum, d) => sum + d.totalLeaves, 0);
-    const peakMonthData = chartData.reduce((max, d) =>
-      d.totalLeaves > max.totalLeaves ? d : max
-      , chartData[0]);
+    // No peak when nobody took leave, rather than defaulting to January.
+    const peakMonthData = chartData.reduce<(typeof chartData)[number] | null>(
+      (max, d) => (d.totalLeaves > (max?.totalLeaves ?? 0) ? d : max),
+      null
+    );
 
-    const employeesWithLeaves = employees.filter(empId => {
-      const empLeaves = leaveAnalytics
-        .filter(item => item.employeeid === empId)
-        .reduce((sum, item) => sum + item.LeaveCount + item.AbsentCount, 0);
-      return empLeaves > 0;
-    }).length;
-
-    const avgPerEmployee = employeesWithLeaves > 0 ? totalYearLeaves / employeesWithLeaves : 0;
+    // The procedure returns a row for every team member, so this is headcount.
+    const headcount = employees.length;
+    const avgPerEmployee = headcount > 0 ? totalYearLeaves / headcount : 0;
 
     return {
       totalYearLeaves,
-      peakMonth: peakMonthData?.month || "N/A",
+      peakMonth: peakMonthData?.month || "—",
       peakMonthLeaves: peakMonthData?.totalLeaves || 0,
       avgPerEmployee,
+      headcount,
     };
-  }, [chartData, employees, leaveAnalytics]);
+  }, [chartData, employees]);
 
   const CustomTooltip = ({ active, payload }: any) => {
     if (!active || !payload?.length) return null;
@@ -164,13 +164,16 @@ export default function LeaveAnalyticsCard() {
         <p className="font-semibold mb-2 text-text-primary text-sm">{data.month}</p>
         <div className="space-y-1 text-xs">
           <p style={{ color: "#3b82f6" }}>
-            Total Leaves: <span className="font-medium">{data.totalLeaves}</span>
+            Leave days: <span className="font-medium">{data.totalLeaves}</span>
           </p>
           <p style={{ color: "#8b5cf6" }}>
-            Employees: <span className="font-medium">{data.employeesOnLeave}</span>
+            Employees on leave: <span className="font-medium">{data.employeesOnLeave}</span>
           </p>
           <p className="text-text-secondary">
-            Avg: <span className="font-medium">{data.avgPerEmployee.toFixed(1)}</span>
+            Avg days per employee on leave: <span className="font-medium">{data.avgPerEmployee.toFixed(1)}</span>
+          </p>
+          <p className="text-text-secondary">
+            Absent days (not counted as leave): <span className="font-medium">{data.absentDays}</span>
           </p>
         </div>
         {data.details.length > 0 && (
@@ -179,13 +182,12 @@ export default function LeaveAnalyticsCard() {
             <p className="text-[11px] font-semibold mb-1 text-text-secondary uppercase tracking-wider">Top Contributors</p>
             <div className="max-h-32 overflow-y-auto text-xs space-y-0.5">
               {data.details
-                .sort((a: any, b: any) =>
-                  (b.LeaveCount + b.AbsentCount) - (a.LeaveCount + a.AbsentCount)
-                )
+                .slice()
+                .sort((a: any, b: any) => b.LeaveCount - a.LeaveCount)
                 .slice(0, 5)
                 .map((emp: any) => (
                   <p key={emp.employeeid} className="text-text-secondary">
-                    Emp {emp.employeeid}: {emp.LeaveCount + emp.AbsentCount} days
+                    Emp {emp.employeeid}: {emp.LeaveCount} days
                   </p>
                 ))}
             </div>
@@ -267,9 +269,9 @@ export default function LeaveAnalyticsCard() {
       {/* Summary stat cards — matches KpiCard style */}
       <div className="grid grid-cols-3 gap-3 pt-1">
         {[
-          { label: translationDefaults.total_leaves, value: summaryStats.totalYearLeaves, color: "#3b82f6", sub: null },
-          { label: translationDefaults.peak_month, value: summaryStats.peakMonth, color: "#8b5cf6", sub: `${summaryStats.peakMonthLeaves} leaves` },
-          { label: translationDefaults.avg_per_employee, value: summaryStats.avgPerEmployee.toFixed(1), color: "#1DAA61", sub: "per employee" },
+          { label: translationDefaults.total_leaves, value: summaryStats.totalYearLeaves, color: "#3b82f6", sub: "approved leave days" },
+          { label: translationDefaults.peak_month, value: summaryStats.peakMonth, color: "#8b5cf6", sub: summaryStats.peakMonthLeaves > 0 ? `${summaryStats.peakMonthLeaves} leave days` : "no leave taken" },
+          { label: translationDefaults.avg_per_employee, value: summaryStats.avgPerEmployee.toFixed(1), color: "#1DAA61", sub: `days across ${summaryStats.headcount} employees` },
         ].map((stat) => (
           <div key={stat.label} className="bg-background rounded-[10px] shadow-card p-3 flex flex-col gap-1">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-text-secondary leading-tight">

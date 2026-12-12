@@ -17,6 +17,7 @@ import { useShowToast } from "@/src/utils/toastHelper";
 import { useFetchAllEntity } from "@/src/hooks/useFetchAllEntity";
 import { approvePermissionRequest } from "@/src/lib/apiHandler";
 import { useAuthGuard } from "@/src/hooks/useAuthGuard";
+import { useTeamScope } from "@/src/hooks/useTeamScope";
 import { useDebounce } from "@/src/hooks/useDebounce";
 import { InlineLoading } from "@/src/app/loading";
 
@@ -57,19 +58,16 @@ export default function Page() {
     return currentPage;
   }, [currentPage]);
 
-  const isAdmin = useMemo(() => {
-    const role = (userInfo?.role ?? "").toUpperCase();
-    if (role) {
-      return role === "ADMIN" || role === "admin" || role === "Admin";
-    }
-    return userInfo?.roleId === 1;
-  }, [userInfo]);
+  // Endpoint follows the role's data scope (useTeamScope), not its name, so
+  // roles like "AC Super Admin" get their organizations instead of nothing.
+  const { scope, usesOrgEndpoints } = useTeamScope();
+  const isAdmin = scope === "all";
 
   const endpoint = useMemo(() => {
-    return isAdmin
+    return usesOrgEndpoints
       ? `/employeeShortPermission/all`
       : `/employeeShortPermission/team/all`;
-  }, [isAdmin]);
+  }, [usesOrgEndpoints]);
   // ───────────────────────────────────────────────────────────────────────────
 
   const getEmployeeDisplayInfo = useCallback((permission: any, language: string = 'en') => {
@@ -142,13 +140,16 @@ export default function Page() {
         pending: "true",
         limit: String(rowsPerPage),
         offset: String(offset),
-        ...(selectedOption && selectedOption !== "all" && { status: selectedOption }),
+        ...(selectedOption && selectedOption !== "all"
+          ? { status: selectedOption }
+          // /all ignores `pending`; it filters on status
+          : usesOrgEndpoints ? { status: "0" } : {}),
         ...(fromDate && { from_date: formatDateForAPI(fromDate) }),
         ...(toDate && { to_date: formatDateForAPI(toDate) }),
         ...(debouncedSearchValue && { search: debouncedSearchValue }),
       },
       enabled: !!employeeId && isAuthenticated && !isChecking,
-      endpoint, // ← now dynamic based on isAdmin
+      endpoint,
     }
   );
 

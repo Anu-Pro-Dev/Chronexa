@@ -844,6 +844,7 @@
         "device_no": "Device no",
         "device_name": "Device Name",
         "device_status": "Device Status",
+        "device_monitoring": "Device Monitoring",
         "placeholder_device_no": "Enter the device no",
         "placeholder_device_name": "Enter the device name"
       },
@@ -964,6 +965,7 @@
         "db_settings": "DB Settings",
         "email_settings": "Email Settings",
         "app_settings": "App Settings",
+        "audit_log": "Audit Log",
         "database": "Database",
         "database_name": "Database Name",
         "host": "Host",

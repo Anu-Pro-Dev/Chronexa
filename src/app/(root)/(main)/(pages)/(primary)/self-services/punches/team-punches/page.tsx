@@ -17,6 +17,7 @@ import { useFetchAllEntity } from "@/src/hooks/useFetchAllEntity";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import { useAuthGuard } from "@/src/hooks/useAuthGuard";
+import { useTeamScope } from "@/src/hooks/useTeamScope";
 import { useDebounce } from "@/src/hooks/useDebounce";
 import { InlineLoading } from "@/src/app/loading";
 
@@ -25,6 +26,9 @@ export default function Page() {
   const queryClient = useQueryClient();
   const { modules, language, translations } = useLanguage();
   const { isAuthenticated, isChecking, employeeId, userInfo } = useAuthGuard();
+  // Endpoint and filters follow the role's data scope, not its name
+  // (e.g. "AC Super Admin" is neither "admin" nor "manager").
+  const { scope, canViewOthers, usesOrgEndpoints } = useTeamScope();
 
   const [columns, setColumns] = useState<{ field: string; headerName: string }[]>([]);
   const [currentPage, setCurrentPage] = useState<number>(1);
@@ -89,8 +93,6 @@ export default function Page() {
     return fullName || `Emp ${transaction.employee_id}`;
   }, [language, userInfo, employeeId]);
 
-  const isAdmin = userInfo?.role?.toLowerCase() === "admin";
-  const isManager = userInfo?.role?.toLowerCase() === "manager";
 
   const { data: organizationData } = useFetchAllEntity("organization", {
     searchParams: {
@@ -164,91 +166,74 @@ export default function Page() {
     ]);
   }, [language, t]);
 
-  const apiConfig = useMemo(() => {
-    const userRole = userInfo?.role?.toLowerCase();
-    const commonParams: Record<string, string> = {
-      limit: String(rowsPerPage),
-      offset: String(offset),
-      ...(debouncedSearchValue && { search: debouncedSearchValue }),
-      ...(fromDate && { from_date: formatDateForAPI(fromDate) }),
-      ...(toDate && { to_date: formatDateForAPI(toDate) }),
-      ...(debouncedEmployeeFilter && {
-        employee_id: debouncedEmployeeFilter,
-        employeeId: debouncedEmployeeFilter,
-      }),
-      ...(selectedOrganization && {
-        organization_id: selectedOrganization,
-        organization_ids: selectedOrganization,
-      }),
-      ...(selectedVertical && {
-        vertical_id: selectedVertical,
-        parent_orgids: selectedVertical,
-      }),
-      ...(selectedEmployeeType && {
-        employee_type_id: selectedEmployeeType,
-      }),
-    };
-    if (userRole === "admin") {
-      return { endpoint: "/employeeEventTransaction/all", searchParams: commonParams };
-    } else if (userRole === "manager") {
-      return { endpoint: "/employeeEventTransaction/team/all", searchParams: commonParams };
-    } else {
+  // /team/all reads startDate/endDate/employeeId/search; /all reads
+  // from_date/to_date/employee_id plus the org filters. Build each shape.
+  const buildPunchParams = useCallback((limit: string, page: string): { endpoint: string; searchParams: Record<string, string> } => {
+    const from = fromDate ? formatDateForAPI(fromDate) : undefined;
+    const to = toDate ? formatDateForAPI(toDate) : undefined;
+
+    if (scope === "team") {
       return {
-        endpoint: "/employeeEventTransaction/all",
+        endpoint: "/employeeEventTransaction/team/all",
         searchParams: {
-          ...commonParams,
-          ...(employeeId && { employee_id: String(employeeId), employeeId: String(employeeId) }),
+          limit,
+          offset: page,
+          ...(debouncedSearchValue && { search: debouncedSearchValue }),
+          ...(from && { startDate: from }),
+          ...(to && { endDate: to }),
+          ...(debouncedEmployeeFilter && { employeeId: debouncedEmployeeFilter }),
         },
       };
     }
+
+    // "self" is pinned to the user's own employee_id; "all"/"org" are
+    // restricted server-side to the organizations in the user's token.
+    const employeeParam = scope === "self"
+      ? (employeeId ? String(employeeId) : "")
+      : debouncedEmployeeFilter;
+
+    return {
+      endpoint: "/employeeEventTransaction/all",
+      searchParams: {
+        limit,
+        offset: page,
+        ...(debouncedSearchValue && { search: debouncedSearchValue }),
+        ...(from && { from_date: from }),
+        ...(to && { to_date: to }),
+        ...(employeeParam && { employee_id: employeeParam, employeeId: employeeParam }),
+        ...(selectedOrganization && {
+          organization_id: selectedOrganization,
+          organization_ids: selectedOrganization,
+        }),
+        ...(selectedVertical && {
+          vertical_id: selectedVertical,
+          parent_orgids: selectedVertical,
+        }),
+        ...(selectedEmployeeType && {
+          employee_type_id: selectedEmployeeType,
+        }),
+      },
+    };
   }, [
-    userInfo?.role, rowsPerPage, offset,
-    debouncedSearchValue, fromDate, toDate, debouncedEmployeeFilter,
-    selectedOrganization, selectedVertical, selectedEmployeeType,
-    employeeId, formatDateForAPI,
+    scope, employeeId, fromDate, toDate, debouncedSearchValue, debouncedEmployeeFilter,
+    selectedOrganization, selectedVertical, selectedEmployeeType, formatDateForAPI,
   ]);
 
-  const exportApiConfig = useMemo(() => {
-    const userRole = userInfo?.role?.toLowerCase();
-    const commonParams: Record<string, string> = {
-      limit: "1000",
-      offset: "1",
-      ...(debouncedSearchValue && { search: debouncedSearchValue }),
-      ...(fromDate && { from_date: formatDateForAPI(fromDate) }),
-      ...(toDate && { to_date: formatDateForAPI(toDate) }),
-      ...(debouncedEmployeeFilter && {
-        employee_id: debouncedEmployeeFilter,
-        employeeId: debouncedEmployeeFilter,
-      }),
-      ...(selectedOrganization && {
-        organization_id: selectedOrganization,
-        organization_ids: selectedOrganization,
-      }),
-      ...(selectedVertical && {
-        vertical_id: selectedVertical,
-        parent_orgids: selectedVertical,
-      }),
-      ...(selectedEmployeeType && {
-        employee_type_id: selectedEmployeeType,
-      }),
-    };
-    if (userRole === "admin") {
-      return { endpoint: "/employeeEventTransaction/all", searchParams: commonParams };
-    } else {
-      return { endpoint: "/employeeEventTransaction/team/all", searchParams: commonParams };
-    }
-  }, [
-    userInfo?.role,
-    debouncedSearchValue, fromDate, toDate, debouncedEmployeeFilter,
-    selectedOrganization, selectedVertical, selectedEmployeeType,
-    formatDateForAPI,
-  ]);
+  const apiConfig = useMemo(
+    () => buildPunchParams(String(rowsPerPage), String(offset)),
+    [buildPunchParams, rowsPerPage, offset]
+  );
+
+  const exportApiConfig = useMemo(
+    () => buildPunchParams("1000", "1"),
+    [buildPunchParams]
+  );
 
   const { data: punchesData, isLoading: isLoadingTransactions, error, refetch } = useFetchAllEntity(
     "employeeEventTransaction",
     {
       searchParams: apiConfig.searchParams,
-      enabled: !!employeeId && isAuthenticated && !isChecking && !!userInfo?.role,
+      enabled: !!employeeId && isAuthenticated && !isChecking,
       endpoint: apiConfig.endpoint,
     }
   );
@@ -376,11 +361,16 @@ export default function Page() {
 
   const { data: employeesData, isLoading: isLoadingEmployees } = useFetchAllEntity(
     "employee",
-    isManager && !isAdmin && employeeId
-      ? { endpoint: `/employee/all?manager_id=${employeeId}` }
+    // Same scope as the punches list: team → the manager's reports
+    // (backend param is manager_ids), all/org → org-scoped employee list.
+    scope === "team"
+      ? {
+        searchParams: { limit: "1000", manager_ids: String(employeeId ?? "") },
+        enabled: !!employeeId && !isChecking,
+      }
       : {
         searchParams: { limit: "1000" },
-        enabled: !!userInfo && isAdmin,
+        enabled: !!userInfo && !isChecking && canViewOthers,
       }
   );
 
@@ -569,6 +559,8 @@ export default function Page() {
 
       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
         {/* bg-accent rounded-[15px] items-center px-5 py-6 */}
+        {/* Org filters only apply to the org-scoped /all endpoint. */}
+        {usesOrgEndpoints && (<>
         <div>
           <Popover
             open={popoverStates.vertical}
@@ -704,6 +696,8 @@ export default function Page() {
           </Popover>
         </div>
 
+        </>)}
+
         <div>
           <Popover
             open={popoverStates.fromDate}
@@ -774,7 +768,7 @@ export default function Page() {
           </Popover>
         </div>
 
-        {(isAdmin || isManager) && (
+        {canViewOthers && (
           <div>
             <Popover
               open={popoverStates.employeeFilter}
