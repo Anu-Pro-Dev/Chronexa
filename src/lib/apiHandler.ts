@@ -877,6 +877,11 @@ export const getLastTransaction = async () => {
   return apiRequest(`/employeeEventTransaction/mylastTransaction`, "POST");
 };
 
+// Function to get the logged-in employee's punches for today (UAE date, times as stored)
+export const getMyTodayTransactions = async () => {
+  return apiRequest(`/employeeEventTransaction/mytoday`, "GET");
+};
+
 // Function to fetch today's status of specfic employee
 export const getTodayStatus = async () => {
   return apiRequest(`/employeeEventTransaction/todayStatus`, "GET");

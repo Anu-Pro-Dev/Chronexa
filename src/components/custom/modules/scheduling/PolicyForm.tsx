@@ -251,6 +251,7 @@ export default function PolicyForm({ SetPage }: PolicyFormProps) {
                 </FormItem>
               )}
             />
+            {/* "Enable Default Break Hours" hidden for now; re-enable by uncommenting
             <FormField
               control={form.control}
               name="default_break_hrs_flag"
@@ -271,6 +272,7 @@ export default function PolicyForm({ SetPage }: PolicyFormProps) {
                 </FormItem>
               )}
             />
+            */}
             <FormField
               control={form.control}
               name="override_schedule_on_holiday_flag"
@@ -291,6 +293,7 @@ export default function PolicyForm({ SetPage }: PolicyFormProps) {
                 </FormItem>
               )}
             />
+            {/* "Reduce Required Hours If Personal Permission Is Approved" hidden for now; re-enable by uncommenting
             <FormField
               control={form.control}
               name="reduce_required_hrs_flag"
@@ -311,6 +314,7 @@ export default function PolicyForm({ SetPage }: PolicyFormProps) {
                 </FormItem>
               )}
             />
+            */}
           </div>
         </div>
         <div className="flex justify-end gap-2 items-center py-5">

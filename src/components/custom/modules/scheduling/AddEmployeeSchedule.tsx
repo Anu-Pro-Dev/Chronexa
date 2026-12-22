@@ -1288,6 +1288,7 @@ export default function AddEmployeeSchedule({
               )}
             />
             
+            {/* Attachment field hidden for now; re-enable by uncommenting
             <FormField
               control={form.control}
               name="attachment"
@@ -1313,6 +1314,7 @@ export default function AddEmployeeSchedule({
                 </FormItem>
               )}
             />
+            */}
           </div>
         </div>
         {assignmentResult && assignmentResult.failures.length > 0 && (

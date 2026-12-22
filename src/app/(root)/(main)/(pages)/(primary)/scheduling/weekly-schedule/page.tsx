@@ -84,7 +84,8 @@ export default function SchedulesRedirectPage() {
       return;
     }
 
-    const firstAllowedTab = weeklyscheduleSubmodule.tabs?.find((tab: any) => tab.allowed);
+    // Pick by view privilege: `allowed` can be true while every action is denied
+    const firstAllowedTab = weeklyscheduleSubmodule.tabs?.find((tab: any) => tab.privileges?.view === true);
     
     if (firstAllowedTab) {
       const actualPath = getTabPath(firstAllowedTab.tab_name);

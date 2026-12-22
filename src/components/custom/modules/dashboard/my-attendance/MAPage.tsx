@@ -11,9 +11,9 @@ import InsightsCard from "./InsightsCard";
 import { InlineLoading } from "@/src/app/loading";
 import { useAuthGuard } from "@/src/hooks/useAuthGuard";
 import PunchStatusWidget from "./PunchStatusWidget";
+import TodayPunchBadge from "./TodayPunchBadge";
 import { useNotificationSettings } from "@/src/components/custom/common/notification-settings";
 import { getTodayStatus } from "@/src/lib/apiHandler";
-import { usePunch } from "@/src/providers/PunchProvider";
 
 interface TodayStatusData {
   has_schedule: boolean;
@@ -324,8 +324,6 @@ function PunchStatusSection() {
 
 function MyAttendancePage() {
   const { userInfo } = useAuthGuard();
-  const { isPunchedIn, punchInTime } = usePunch();
-
   return (
     <AttendanceDataProvider>
       <Suspense fallback={<InlineLoading message="Loading dashboard..." />}>
@@ -338,23 +336,7 @@ function MyAttendancePage() {
                 <h2 className="text-2xl font-bold mt-0.5">{userInfo?.employeename?.firsteng || userInfo?.employeename?.firstarb || "Employee"}</h2>
                 <p className="text-xs opacity-75 mt-1">Here&apos;s your attendance overview for today</p>
               </div>
-              <div className="bg-white/15 backdrop-blur-sm rounded-xl px-4 py-3 text-center border border-white/20 min-w-[90px]">
-                {isPunchedIn && punchInTime ? (
-                  <>
-                    <p className="text-[10px] font-semibold uppercase tracking-wider opacity-80">Check In</p>
-                    <p className="text-xl font-bold mt-0.5">{punchInTime}</p>
-                  </>
-                ) : (
-                  <>
-                    <p className="text-2xl font-bold">
-                      {new Date().toLocaleDateString('en-US', { day: 'numeric' })}
-                    </p>
-                    <p className="text-[10px] font-semibold uppercase tracking-wider opacity-80">
-                      {new Date().toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}
-                    </p>
-                  </>
-                )}
-              </div>
+              <TodayPunchBadge />
             </div>
           </div>
 
@@ -384,8 +366,8 @@ function MyAttendancePage() {
           {/* Discrepancies section with gradient accent header */}
           <ViolationsCard />
 
-          {/* Work Trends - full width */}
-          <WorkTrendsCard />
+          {/* Work Trends - full width (hidden for now; re-enable by uncommenting) */}
+          {/* <WorkTrendsCard /> */}
 
           {/* Last week report table with month-to-date export */}
           <WeeklyReportCard />

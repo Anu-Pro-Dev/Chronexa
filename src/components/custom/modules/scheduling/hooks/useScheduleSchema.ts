@@ -56,7 +56,8 @@ export const useScheduleForm = () => {
       organization_id: undefined,
       in_time: "",
       out_time: "",
-      sch_color: "",
+      // Matches the ColorPicker's displayed default so the form value isn't empty
+      sch_color: "#000000",
       required_work_hours: "",
       open_shift_flag: false,
       night_shift_flag: false,

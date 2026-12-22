@@ -8,6 +8,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useFetchAllEntity } from "@/src/hooks/useFetchAllEntity";
 import { useAuthGuard } from "@/src/hooks/useAuthGuard";
+import { useTabViewGuard } from "@/src/hooks/useTabViewGuard";
 import { useDebounce } from "@/src/hooks/useDebounce";
 import { InlineLoading } from "@/src/app/loading";
 import { useEmpScheduleEditStore } from "@/src/store/useEmployeeScheduleEditStore";
@@ -20,6 +21,7 @@ type Column = {
 
 export default function Page() {
     const router = useRouter();
+    const tabBlocked = useTabViewGuard("weekly-schedule", "Employee Schedule");
     const { modules, language, translations } = useLanguage();
     const { isAuthenticated, isChecking, employeeId } = useAuthGuard();
     const [columns, setColumns] = useState<Column[]>([]);
@@ -268,6 +270,8 @@ export default function Page() {
             />
         );
     };
+
+    if (tabBlocked) return <InlineLoading message="Loading..." />;
 
     return (
         <div className="flex flex-col gap-4">
