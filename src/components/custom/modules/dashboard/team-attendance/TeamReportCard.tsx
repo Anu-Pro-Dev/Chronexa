@@ -5,6 +5,11 @@ import { useAuthGuard } from "@/src/hooks/useAuthGuard";
 import { getReportAttendance, getTeamReportAttendance } from "@/src/lib/dashboardApiHandler";
 import { useDashboardStore } from "@/src/store/useDashboardStore";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/src/components/ui/tooltip";
+import { Calendar } from "@/src/components/ui/calendar";
+import { Popover, PopoverContent, PopoverTrigger } from "@/src/components/ui/popover";
+import { Button } from "@/src/components/ui/button";
+import { Calendar1Icon } from "@/src/icons/icons";
+import { cn } from "@/src/lib/utils";
 import { Download, Loader2 } from "lucide-react";
 
 // How many of yesterday's team records to pull for the random sample.
@@ -137,24 +142,44 @@ function TeamReportCard() {
   const [error, setError] = useState<string | null>(null);
   const [downloading, setDownloading] = useState(false);
 
-  const today = useMemo(() => new Date(), []);
+  const todayStart = useMemo(() => {
+    const d = new Date();
+    d.setHours(0, 0, 0, 0);
+    return d;
+  }, []);
   const yesterday = useMemo(() => {
-    const d = new Date(today);
+    const d = new Date(todayStart);
     d.setDate(d.getDate() - 1);
     return d;
-  }, [today]);
+  }, [todayStart]);
+
+  const [reportDate, setReportDate] = useState<Date>(yesterday);
+  const [calendarMonth, setCalendarMonth] = useState<Date>(yesterday);
+  const [datePickerOpen, setDatePickerOpen] = useState(false);
+
+  const handleDateSelect = useCallback((newDate: Date | undefined) => {
+    if (!newDate) return;
+    const normalized = new Date(newDate);
+    normalized.setHours(0, 0, 0, 0);
+    if (normalized > yesterday) return;
+    setReportDate(normalized);
+    setCalendarMonth(normalized);
+    setDatePickerOpen(false);
+  }, [yesterday]);
 
   const monthStart = useMemo(
-    () => new Date(today.getFullYear(), today.getMonth(), 1),
-    [today]
+    () => new Date(reportDate.getFullYear(), reportDate.getMonth(), 1),
+    [reportDate]
   );
 
-  const yesterdayStr = toLocalDateStr(yesterday);
+  const reportDateStr = toLocalDateStr(reportDate);
   const monthFromDate = toLocalDateStr(monthStart);
-  const currentMonth = today.getMonth() + 1;
-  const currentYear = today.getFullYear();
+  const reportMonth = reportDate.getMonth() + 1;
+  const reportYear = reportDate.getFullYear();
+  const isCurrentMonth =
+    reportMonth === todayStart.getMonth() + 1 && reportYear === todayStart.getFullYear();
 
-  // Fetch yesterday's team attendance (or filtered employee attendance).
+  // Fetch selected day's team attendance (or filtered employee attendance).
   const fetchData = useCallback(async () => {
     if (!employeeId && !selectedTeamEmployee) return;
     setLoading(true);
@@ -163,15 +188,15 @@ function TeamReportCard() {
       const res = selectedTeamEmployee
         ? await getReportAttendance({
             employee_ids: selectedTeamEmployee.employee_id,
-            from_date: yesterdayStr,
-            to_date: yesterdayStr,
+            from_date: reportDateStr,
+            to_date: reportDateStr,
             limit: TEAM_FETCH_LIMIT,
             offset: 0,
           })
         : await getTeamReportAttendance({
             manager_id: employeeId!,
-            from_date: yesterdayStr,
-            to_date: yesterdayStr,
+            from_date: reportDateStr,
+            to_date: reportDateStr,
             limit: TEAM_FETCH_LIMIT,
             offset: 0,
           });
@@ -182,7 +207,7 @@ function TeamReportCard() {
     } finally {
       setLoading(false);
     }
-  }, [employeeId, selectedTeamEmployee, yesterdayStr]);
+  }, [employeeId, selectedTeamEmployee, reportDateStr]);
 
   useEffect(() => {
     fetchData();
@@ -207,14 +232,14 @@ function TeamReportCard() {
         ? await getReportAttendance({
             employee_ids: selectedTeamEmployee.employee_id,
             from_date: monthFromDate,
-            to_date: yesterdayStr,
+            to_date: reportDateStr,
             limit: 500,
             offset: 0,
           })
         : await getTeamReportAttendance({
             manager_id: employeeId!,
             from_date: monthFromDate,
-            to_date: yesterdayStr,
+            to_date: reportDateStr,
             limit: 100000, // pull the full month for every team member
             offset: 0,
           });
@@ -238,33 +263,62 @@ function TeamReportCard() {
       rows.forEach((r) => sheet.addRow(r));
 
       const buffer = await workbook.xlsx.writeBuffer();
-      const dd = String(yesterday.getDate()).padStart(2, "0");
-      triggerDownload(buffer, `Team_Attendance_${months[currentMonth - 1]}_${currentYear}_to_${dd}.xlsx`);
+      const dd = String(reportDate.getDate()).padStart(2, "0");
+      triggerDownload(buffer, `Team_Attendance_${months[reportMonth - 1]}_${reportYear}_to_${dd}.xlsx`);
     } catch (err: any) {
       console.error("Failed to download team Excel:", err);
       setError(err?.message || "Failed to download report");
     } finally {
       setDownloading(false);
     }
-  }, [employeeId, selectedTeamEmployee, downloading, monthFromDate, yesterdayStr, yesterday, currentMonth, currentYear]);
+  }, [employeeId, selectedTeamEmployee, downloading, monthFromDate, reportDateStr, reportDate, reportMonth, reportYear]);
 
-  const yesterdayLabel = yesterday.toLocaleDateString("en-US", {
+  const reportDateLabel = reportDate.toLocaleDateString("en-US", {
     weekday: "short", day: "numeric", month: "short", year: "numeric",
   });
 
   return (
     <div className="shadow-card rounded-[10px] bg-accent p-4 flex flex-col gap-3 px-6">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h5 className="text-lg text-text-primary font-bold py-3 pb-5">
           {t?.team_report || "Team Report"}
           <span className="text-xs text-text-secondary hidden sm:inline font-normal ml-2">
-            ({yesterdayLabel}
+            ({reportDateLabel}
             {records.length > DISPLAY_COUNT ? ` · ${DISPLAY_COUNT} of ${records.length}` : ""})
           </span>
         </h5>
         <div className="flex items-center gap-2 shrink-0">
+          <Popover open={datePickerOpen} onOpenChange={setDatePickerOpen}>
+            <PopoverTrigger asChild>
+              <Button
+                variant="outline"
+                aria-label="Select team report date"
+                className={cn(
+                  "w-auto h-9 border pl-3 pr-3 border-border-accent shadow-button rounded-lg text-text-secondary font-semibold text-sm flex gap-2 justify-start",
+                  !reportDate && "text-muted-foreground"
+                )}
+              >
+                <Calendar1Icon width="14" height="16" />
+                <span>{reportDateLabel}</span>
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent className="w-auto p-0 bg-accent" align="end">
+              <Calendar
+                mode="single"
+                selected={reportDate}
+                month={calendarMonth}
+                onMonthChange={setCalendarMonth}
+                onSelect={handleDateSelect}
+                disabled={(d) => {
+                  const day = new Date(d);
+                  day.setHours(0, 0, 0, 0);
+                  return day > yesterday || day < new Date("1900-01-01");
+                }}
+              />
+            </PopoverContent>
+          </Popover>
           <span className="text-xs text-text-secondary hidden sm:inline">
-            Current Month XLSX
+            {isCurrentMonth ? "Current Month XLSX" : `${months[reportMonth - 1]} ${reportYear} XLSX`}
           </span>
           <button
             type="button"
@@ -294,7 +348,7 @@ function TeamReportCard() {
         </div>
       ) : displayRows.length === 0 ? (
         <div className="flex justify-center items-center h-[220px]">
-          <p className="text-text-secondary text-sm">No records for {yesterdayLabel}.</p>
+          <p className="text-text-secondary text-sm">No records for {reportDateLabel}.</p>
         </div>
       ) : (
         <div className="overflow-x-auto">
