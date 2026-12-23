@@ -49,6 +49,7 @@ const BASE: Column[] = [
   { header: "Emp No", key: "EmployeeNo", width: 12 },
   { header: "Employee", key: "EmployeeName", width: 26 },
   { header: "Department", key: "Department", width: 22 },
+  { header: "Reporting", key: "ReportingType", width: 24 },
 ];
 
 const PUNCHES: Column[] = [
@@ -84,7 +85,20 @@ function toLocalDateStr(d: Date): string {
   ].join("-");
 }
 
-function display(key: string, value: unknown): string {
+/** DIRECT / SELF as-is; INDIRECT also names the immediate manager it comes through. */
+function reportingLabel(row: any): string {
+  const type = String(row?.ReportingType ?? "").trim().toUpperCase();
+  if (type === "DIRECT") return "Direct";
+  if (type === "SELF") return "Self";
+  if (type === "INDIRECT") {
+    const via = String(row?.ReportingThroughName ?? "").trim();
+    return via ? `Indirect · via ${via}` : "Indirect";
+  }
+  return "—";
+}
+
+function display(key: string, value: unknown, row?: any): string {
+  if (key === "ReportingType") return reportingLabel(row);
   if (value === null || value === undefined) return "—";
   if (key === "LeaveFrom" || key === "LeaveTo") {
     const d = new Date(String(value));
@@ -168,7 +182,7 @@ export default function TeamKpiDetailModal({
     const q = search.trim().toLowerCase();
     if (!q) return scoped;
     return scoped.filter((r) =>
-      columns.some((c) => display(c.key, r?.[c.key]).toLowerCase().includes(q))
+      columns.some((c) => display(c.key, r?.[c.key], r).toLowerCase().includes(q))
     );
   }, [scoped, search, columns]);
 
@@ -184,7 +198,7 @@ export default function TeamKpiDetailModal({
     width: c.width,
   }));
   const exportData = filtered.map((r) =>
-    Object.fromEntries(columns.map((c) => [c.key, display(c.key, r?.[c.key])]))
+    Object.fromEntries(columns.map((c) => [c.key, display(c.key, r?.[c.key], r)]))
   );
 
   const dateLabel = date.toLocaleDateString("en-GB", {
@@ -246,7 +260,15 @@ export default function TeamKpiDetailModal({
         </div>
 
         {/* Body */}
-        <div className="overflow-auto max-h-[60vh] scrollbar-hide">
+        <div
+          className="w-full min-w-0 overflow-x-auto overflow-y-auto max-h-[60vh] scrollbar-hide"
+          onWheel={(e) => {
+            // The modal's scroll lock swallows Shift+wheel, so scroll sideways manually.
+            if (e.shiftKey) {
+              e.currentTarget.scrollLeft += e.deltaY || e.deltaX;
+            }
+          }}
+        >
           {loading ? (
             <div className="flex flex-col items-center justify-center gap-3 py-16">
               <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-primary" />
@@ -267,7 +289,7 @@ export default function TeamKpiDetailModal({
               </p>
             </div>
           ) : (
-            <table className="w-full text-sm">
+            <table className="w-full min-w-max text-sm">
               <thead className="sticky top-0 bg-accent z-10 border-b border-border-accent">
                 <tr className="text-text-secondary text-[11px] uppercase tracking-wider font-semibold">
                   {columns.map((c) => (
@@ -293,7 +315,7 @@ export default function TeamKpiDetailModal({
                           }`}
                           style={ci === columns.length - 1 && c.numeric ? { color, fontWeight: 600 } : undefined}
                         >
-                          {display(c.key, r?.[c.key])}
+                          {display(c.key, r?.[c.key], r)}
                         </td>
                       ))}
                     </tr>
