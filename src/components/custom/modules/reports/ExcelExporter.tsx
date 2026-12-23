@@ -466,6 +466,15 @@ export class ExcelExporter {
     return allData;
   }
 
+  private getReportPeriodLabel(): string {
+    const from = this.formValues.from_date ? format(this.formValues.from_date, "dd/MM/yyyy") : "";
+    const to = this.formValues.to_date ? format(this.formValues.to_date, "dd/MM/yyyy") : "";
+    if (from && to) {
+      return from === to ? from : `${from} – ${to}`;
+    }
+    return from || to || format(new Date(), "dd/MM/yyyy");
+  }
+
   // ── Summary sheet (job layout) ─────────────────────────────────────────────
   private buildSummarySheet(workbook: any, rows: any[]) {
     const sheet = workbook.addWorksheet("Summary", {
@@ -479,7 +488,7 @@ export class ExcelExporter {
     const label = this.isSingleEmployee
       ? this.getEmployeeDetails(rows).employeeName || 'Employee'
       : 'All Employees';
-    titleCell.value = `Attendance Summary — ${label} — ${format(new Date(), "dd/MM/yyyy")}`;
+    titleCell.value = `Attendance Summary — ${label} — ${this.getReportPeriodLabel()}`;
     titleCell.font = { name: "Nunito Sans", bold: true, size: 14, color: { argb: COLOR.headerText } };
     titleCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: COLOR.red } };
     titleCell.alignment = { vertical: "middle", horizontal: "center" };
